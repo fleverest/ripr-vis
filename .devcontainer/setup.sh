@@ -1,13 +1,10 @@
 #!/bin/sh
 set -e
-git config --global gpg.format ssh
-git config --global commit.gpgsign true
 
-key=$(ssh-add -L 2>/dev/null | grep signing | head -n1 || true)
-if [ -n "$key" ]; then
-    git config --global user.signingkey "key::$key"
-    git config --global gpg.format ssh
-    git config --global commit.gpgsign true
-else
-    echo "warning: no signing key in agent; user.signingkey not set" >&2
-fi
+# Load git user.name and user.email from host
+git config --global include.path "/ssh-agent-dir/gitidentity"
+
+# Prevent git push in devcontainer
+git config --global --unset-all url."no-push-from-container://".pushInsteadOf || true
+git config --global --add url."no-push-from-container://".pushInsteadOf "git@github.com:"
+git config --global --add url."no-push-from-container://".pushInsteadOf "https://github.com/"

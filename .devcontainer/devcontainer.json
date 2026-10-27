@@ -4,29 +4,32 @@
         "dockerfile": "Containerfile",
         "context": "."
     },
-    // Rootless Podman: map the host user (whatever its UID) onto container UID
-    // 1000, so the image is identical on every device and files written to the
-    // bind mount stay owned by you on the host.
-    // label=disable is a no-op without SELinux but harmless to keep.
+    // Rootless podman args
     "runArgs": [
         "--userns=keep-id:uid=1000,gid=1000",
-        "--name=fleverest",
-        "--security-opt",
-        "label=disable"
+        "--name=riprvis",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges"
     ],
-    // Dev Containers' own UID-matching assumes Docker's mapping model and
-    // fights keep-id; disable it.
+    // Dev Containers' own UID-matching assumes docker
     "updateRemoteUserUID": false,
-    "containerUser": "fleverest",
-    "remoteUser": "fleverest",
+    // Other config
+    "containerUser": "riprvis",
+    "remoteUser": "riprvis",
     "mounts": [
-        "source=riprvis-claude-config,target=/home/fleverest/.claude,type=volume",
-        "source=riprvis-renv-cache,target=/home/fleverest/.cache/R/renv,type=volume",
-        "source=../../.ssh/id_ed25519_signing,target=/home/fleverest/.ssh/id_ed25519_signing,type=bind,readonly",
-        "source=/run/user/1000/ssh-agent.socket,target=/ssh-agent,type=bind"
+        "source=riprvis-claude-config,target=/home/riprvis/.claude,type=volume",
+        "source=riprvis-renv-cache,target=/home/riprvis/.cache/R/renv,type=volume",
+        // Read-only directories
+        "source=${localWorkspaceFolder}/.devcontainer,target=${containerWorkspaceFolder}/.devcontainer,type=bind,readonly",
+        "source=${localWorkspaceFolder}/.claude,target=${containerWorkspaceFolder}/.claude,type=bind,readonly",
+        "source=${localWorkspaceFolder}/.git/hooks,target=${containerWorkspaceFolder}/.git/hooks,type=bind,readonly",
+        "source=${localWorkspaceFolder}/.git/config,target=${containerWorkspaceFolder}/.git/config,type=bind,readonly",
+        // SSH agent
+        "source=${localEnv:XDG_RUNTIME_DIR}/devcontainer-agent-${localWorkspaceFolderBasename},target=/ssh-agent-dir,type=bind,readonly"
     ],
     "containerEnv": {
-        "SSH_AUTH_SOCK": "/ssh-agent"
+        "SSH_AUTH_SOCK": "/ssh-agent-dir/agent.sock"
     },
+    "initializeCommand": "sh .devcontainer/host-init.sh",
     "postStartCommand": "sh .devcontainer/setup.sh"
 }

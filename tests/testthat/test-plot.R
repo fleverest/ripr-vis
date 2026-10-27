@@ -18,6 +18,13 @@ test_that("every static view draws and returns its payload", {
   expect_identical(draws(plot_compare(list(f$state, f$fit)))$kind, "compare")
   expect_identical(draws(plot_problem(g$null))$kind, "problem2d")
   expect_identical(draws(plot_fit(g$state, nx = 30L))$kind, "fit2d")
+  if ("curvature_bound" %in% getNamespaceExports("ripr")) {
+    h <- plane_certify_fixture()
+    expect_identical(
+      draws(plot_certify(h$nodes, iteration = 1, nx = 30L))$kind,
+      "certify2d"
+    )
+  }
 })
 
 test_that("static and interactive views share a payload", {

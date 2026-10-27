@@ -193,6 +193,52 @@ for (i in seq_len(10L)) {
 vis_fit(state2d, part_labels = darts_labels)
 ```
 
+## Certifying a Gaussian null
+
+A Gaussian family certifies through `ripr`'s difference-of-convex bound: on a
+cell, \(\log E_\theta[X]\) is at most a chord through its vertex values plus
+a term set by the cell's size alone. That needs the vertex values in closed
+form, which `ripr` has for a likelihood ratio whose denominator is a single
+Gaussian. A fit over a convex null usually has several atoms, so here the
+denominator is a one-component stand-in for it: a Gaussian mixing measure
+with the fitted atoms' mean and spread. The certificate prices what the
+stand-in costs.
+
+```{r gaussian-certify}
+sigma <- matrix(c(1, 0.3, 0.3, 1.5), 2)
+gauss_c <- gaussian_family(d = 2L, sigma = sigma)
+pentagon <- polytope_region(vertices = rbind(
+  c(-2.2, -1.8), c(1.2, -2), c(1.6, -0.4), c(0.2, 0.9), c(-1.8, 0.8)
+))
+null_c <- null_model(gauss_c, pentagon)
+Q_c <- gauss_c(finite_dist(
+  rbind(c(1.0, 1.4), c(2.0, 0.6), c(-0.6, 1.9)),
+  c(0.45, 0.35, 0.2)
+))
+set.seed(4)
+fit_c <- ripr(Q_c, null_c, engine = gh_engine(16L), tol = 1e-9)
+W <- atoms(fit_c@W0)
+w <- weights(fit_c@W0)
+centre <- colSums(W * w)
+spread <- crossprod(sweep(W, 2L, centre) * sqrt(w))
+P_c <- gauss_c(gaussian_dist(centre, spread + diag(1e-6, 2)))
+
+x_c <- likelihood(Q_c, label = "Q") / likelihood(P_c, label = "P*")
+nodes_c <- certify_trace(x_c, null_c, tol = 1e-10)
+attr(nodes_c, "certificate")
+
+vis_certify(nodes_c, part_labels = "pentagon")
+```
+
+The pentagon is triangulated into three cells, each searched on its own tab.
+The field under the partition is \(\log_{10} E_\theta[X]\), with its
+\(G = 1\) contour in black; the ring marks the incumbent. Cells pile up where
+the contour meets the null and are pruned elsewhere. The panel under the
+enclosure plots each node's slack, its bound over its best vertex on the log
+scale, against its squared diameter in the Mahalanobis metric. The bound
+guarantees the slack lies under the dashed line whatever \(X\) is, so the
+search's progress is a march down and to the left.
+
 ## Figures for print
 
 Each `vis_*()` verb has a `plot_*()` twin that draws one frame with base

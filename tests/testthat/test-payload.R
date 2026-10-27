@@ -106,6 +106,31 @@ test_that("a certification crosses as cells, nodes and per-cell traces", {
   expect_error(vis_certify(data.frame()), "certify_trace")
 })
 
+test_that("a planar certification carries the field and the DC quantities", {
+  skip_if_not(
+    "curvature_bound" %in% getNamespaceExports("ripr"),
+    "needs ripr's difference-of-convex enclosure"
+  )
+  f <- plane_certify_fixture()
+  p <- riprvis_payload(vis_certify(f$nodes, nx = 30L))
+  expect_identical(p$kind, "certify2d")
+  # The alternative comes from the certified ratio's numerator.
+  expect_length(p$marks$q, 2L)
+  expect_identical(p$field$nx, 30L)
+  expect_length(p$field$z, p$field$nx * p$field$ny)
+  expect_length(p$dc$best, nrow(f$nodes))
+  expect_length(p$dc$best_theta, nrow(f$nodes))
+  # Each node's best vertex value is a lower bound it certifies, so it never
+  # exceeds the node's upper bound, and the slack is under Jung's guarantee.
+  slack <- log(as.numeric(f$nodes$upper)) - as.numeric(p$dc$best)
+  expect_true(all(slack >= -1e-9))
+  expect_true(all(slack <= as.numeric(p$dc$diam2) * 2 / (4 * 3) + 1e-9))
+  expect_equal(
+    exp(max(as.numeric(p$dc$best))),
+    attr(f$nodes, "certificate")@sup_lb
+  )
+})
+
 test_that("compare counts oracle steps and groups runs", {
   f <- simplex_fixture()
   p <- riprvis_payload(vis_compare(list(a = f$state, b = f$fit)))

@@ -33,6 +33,7 @@ vis_certify(
   alternative = NULL,
   title = "ripr",
   part_labels = NULL,
+  nx = 112L,
   width = NULL,
   height = NULL,
   elementId = NULL
@@ -56,7 +57,8 @@ or \code{ripr::ripr_finish()} result. For \code{vis_certify()}, the result of
 \code{ripr::certify_trace()}. Or, for each, a payload of the matching kind.}
 
 \item{alternative}{The alternative \eqn{Q}, whose atoms are marked. Taken
-from \code{x} where it carries one.}
+from \code{x} where it carries one, including the numerator of a certified
+likelihood ratio.}
 
 \item{title}{Short name for the example, used to namespace SVG defs when
 several widgets share a page.}
@@ -66,7 +68,7 @@ represents. Defaults to "part 1", "part 2", ...}
 
 \item{width, height, elementId}{Passed to \code{\link[htmlwidgets:createWidget]{htmlwidgets::createWidget()}}.}
 
-\item{nx}{Grid columns for a planar fit's field.}
+\item{nx}{Grid columns for a planar fit's or certification's field.}
 
 \item{runs}{A ripr state or fit, or a (named) list of them, or a payload.}
 
@@ -101,7 +103,11 @@ the same views as static plots.
 gap traces. The fit must have been run with
 \code{ripr::ripr_control(snapshot = "all")} (or \code{"step"}).
 \item \code{vis_certify()}: the branch and bound of \code{ripr::certify_trace()}, cell by
-cell, with its enclosure window and search tree. Simplex only.
+cell, with its enclosure window and search tree. On the plane it also
+draws the field \eqn{G(\theta) = E_\theta[X]} under the cells and, for a
+family with a difference-of-convex bound (\code{ripr::curvature_bound()}),
+each node's slack against its squared diameter, the quantity that bound
+controls.
 \item \code{vis_compare()}: KL and gap traces of several runs against step or time.
 }
 }

@@ -16,7 +16,11 @@
 #'   gap traces. The fit must have been run with
 #'   `ripr::ripr_control(snapshot = "all")` (or `"step"`).
 #' * `vis_certify()`: the branch and bound of `ripr::certify_trace()`, cell by
-#'   cell, with its enclosure window and search tree. Simplex only.
+#'   cell, with its enclosure window and search tree. On the plane it also
+#'   draws the field \eqn{G(\theta) = E_\theta[X]} under the cells and, for a
+#'   family with a difference-of-convex bound (`ripr::curvature_bound()`),
+#'   each node's slack against its squared diameter, the quantity that bound
+#'   controls.
 #' * `vis_compare()`: KL and gap traces of several runs against step or time.
 #'
 #' @param x For `vis_problem()`, a `ripr::null_model()`, or a ripr state or
@@ -24,12 +28,13 @@
 #'   or `ripr::ripr_finish()` result. For `vis_certify()`, the result of
 #'   `ripr::certify_trace()`. Or, for each, a payload of the matching kind.
 #' @param alternative The alternative \eqn{Q}, whose atoms are marked. Taken
-#'   from `x` where it carries one.
+#'   from `x` where it carries one, including the numerator of a certified
+#'   likelihood ratio.
 #' @param title Short name for the example, used to namespace SVG defs when
 #'   several widgets share a page.
 #' @param part_labels Labels for the null's parts, e.g. the inequality each
 #'   represents. Defaults to "part 1", "part 2", ...
-#' @param nx Grid columns for a planar fit's field.
+#' @param nx Grid columns for a planar fit's or certification's field.
 #' @param runs A ripr state or fit, or a (named) list of them, or a payload.
 #' @param labels Labels for the runs; defaults to `names(runs)`.
 #' @param colour_by,dash_by Optional groupings of the runs, one entry each:
@@ -81,10 +86,10 @@ vis_fit <- function(x, title = "ripr", part_labels = NULL, nx = 112L,
 #' @rdname vis
 #' @export
 vis_certify <- function(x, alternative = NULL, title = "ripr",
-                        part_labels = NULL, width = NULL, height = NULL,
-                        elementId = NULL) {
-  p <- resolve_certify(x, alternative, title, part_labels)
-  riprvis_widget(p, 560, width, height, elementId)
+                        part_labels = NULL, nx = 112L, width = NULL,
+                        height = NULL, elementId = NULL) {
+  p <- resolve_certify(x, alternative, title, part_labels, nx)
+  riprvis_widget(p, 600, width, height, elementId)
 }
 
 #' @rdname vis
@@ -179,15 +184,16 @@ resolve_fit <- function(x, title, part_labels, nx) {
   fit_payload(x, title, part_labels, nx)
 }
 
-resolve_certify <- function(x, alternative, title, part_labels) {
+resolve_certify <- function(x, alternative, title, part_labels,
+                            nx = 112L) {
   if (is_payload(x)) {
     stop_unless(
-      is_payload(x, "certify_simplex"),
+      is_payload(x, c("certify_simplex", "certify2d")),
       "`x` is a ", x$kind, " payload, not a certification"
     )
     return(x)
   }
-  certify_payload(x, alternative, title, part_labels)
+  certify_payload(x, alternative, title, part_labels, nx)
 }
 
 resolve_compare <- function(runs, labels, colour_by, dash_by, dashes = NULL) {

@@ -217,19 +217,18 @@ fit_diagnostics <- function(trace, snapshots) {
 
 # --- The certification --------------------------------------------------------
 
-certify_payload <- function(nodes, alternative, title, part_labels) {
+certify_payload <- function(nodes, alternative, title, part_labels,
+                            nx = 112L) {
   need_ripr()
   certificate <- attr(nodes, "certificate")
   stop_unless(
     is.data.frame(nodes) && is_s7(certificate, ripr::ripr_certificate),
     "`nodes` must be the result of ripr::certify_trace()"
   )
+  ratio <- ratio_parts(certificate@random_variable)
+  if (is.null(alternative)) alternative <- ratio$numerator
   problem <- problem_payload(
     certificate@null, alternative, title, part_labels
-  )
-  stop_unless(
-    problem$kind == "problem_simplex",
-    "certification is drawn on the simplex only"
   )
   traces <- attr(nodes, "trace")
   incumbents <- attr(nodes, "incumbent_trace")
@@ -252,8 +251,7 @@ certify_payload <- function(nodes, alternative, title, part_labels) {
   labels <- problem$labels
   labels$cells <- I(cell_labels)
 
-  new_payload(
-    "certify_simplex",
+  common <- list(
     seeds = problem$seeds, marks = problem$marks, labels = labels,
     cells = cells,
     nodes = list(
@@ -270,7 +268,96 @@ certify_payload <- function(nodes, alternative, title, part_labels) {
     certificate = list(
       sup_ub = certificate@sup_ub,
       sup_lb = certificate@sup_lb,
-      iterations = I(certificate@iterations)
+      iterations = I(certificate@iterations),
+      method = I(certificate@method)
+    )
+  )
+
+  if (problem$kind == "problem_simplex") {
+    return(do.call(new_payload, c(list("certify_simplex"), common)))
+  }
+
+  # The plane: the field log10 G under the null, the fitted projection's
+  # support, and what the DC bound needs to be read off each node, wherever
+  # the family can evaluate them.
+  extras <- dc_extras(certificate, nodes, problem$extent, nx)
+  do.call(new_payload, c(
+    list("certify2d"),
+    common,
+    list(
+      extent = problem$extent,
+      support = support_marks(ratio$denominator)
+    ),
+    extras
+  ))
+}
+
+# The distributions behind `likelihood(Q) / likelihood(P)`, when ripr kept
+# them (ripr >= the enclosure interface); NULLs otherwise.
+ratio_parts <- function(x) {
+  none <- list(numerator = NULL, denominator = NULL)
+  dist_of <- function(v) {
+    if (inherits(v, "S7_object") && "dist" %in% S7::prop_names(v)) v@dist
+  }
+  if (!inherits(x, "S7_object")) return(none)
+  if (!is.null(dist_of(x))) return(list(numerator = dist_of(x), denominator = NULL))
+  ops <- x@operands
+  if (!identical(x@op, "/") || length(ops) != 2L) return(none)
+  list(numerator = dist_of(ops[[1L]]), denominator = dist_of(ops[[2L]]))
+}
+
+# The fitted projection's atoms, open-marked on the plane as on the fit view.
+support_marks <- function(p_star) {
+  marks <- alternative_marks(p_star)
+  list(atoms = marks$q, weights = marks$weights)
+}
+
+# The field and per-node DC quantities, from ripr's generics where the family
+# implements them: `best` is the largest log G at a node's vertices (its
+# certified lower bound) and `best_theta` where; `diam2` is the node's squared
+# diameter in the metric of its curvature bound. Empty when unavailable.
+dc_extras <- function(certificate, nodes, extent, nx) {
+  ns <- asNamespace("ripr")
+  if (!all(c("log_expectation_bounds", "curvature_bound") %in% names(ns))) {
+    return(list())
+  }
+  family <- certificate@null@family
+  bounds <- ripr::log_expectation_bounds(family, certificate@random_variable)
+  if (!is.function(bounds)) return(list())
+
+  ex <- lapply(extent, as.numeric)
+  x0 <- ex$x[1L]
+  y0 <- ex$y[1L]
+  dx <- (ex$x[2L] - x0) / (nx - 1L)
+  ny <- max(2L, as.integer(round((ex$y[2L] - y0) / dx)) + 1L)
+  dy <- (ex$y[2L] - y0) / (ny - 1L)
+  theta <- cbind(
+    rep(x0 + (seq_len(nx) - 1L) * dx, times = ny),
+    rep(y0 + (seq_len(ny) - 1L) * dy, each = nx)
+  )
+  z <- bounds(theta)[, 1L] / log(10)
+
+  per_node <- lapply(nodes$vertices, function(V) {
+    b <- bounds(V)[, 1L]
+    j <- which.max(b)
+    H <- ripr::curvature_bound(family, V)
+    diam2 <- if (nrow(V) < 2L || is.null(H)) 0 else {
+      e <- eigen(H, symmetric = TRUE)
+      W <- V %*% (e$vectors %*% diag(sqrt(pmax(e$values, 0)), nrow(H)))
+      max(stats::dist(W))^2
+    }
+    list(best = b[[j]], theta = as.vector(V[j, ]), diam2 = diam2)
+  })
+
+  list(
+    field = list(
+      nx = nx, ny = ny, x0 = x0, y0 = y0, dx = dx, dy = dy,
+      z = I(signif(pmin(pmax(z, -6), 6), 4))
+    ),
+    dc = list(
+      best = I(vapply(per_node, `[[`, 0, "best")),
+      best_theta = lapply(per_node, `[[`, "theta"),
+      diam2 = I(vapply(per_node, `[[`, 0, "diam2"))
     )
   )
 }

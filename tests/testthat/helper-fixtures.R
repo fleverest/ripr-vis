@@ -73,3 +73,20 @@ plane_fixture <- function() {
 payload_of <- function(w) {
   jsonlite::fromJSON(w$x$data, simplifyVector = FALSE)
 }
+
+# A bounded planar Gaussian null, certified against a one-component stand-in
+# for the projection: a pentagon, triangulated into three cells.
+plane_certify_fixture <- function() {
+  cached("plane_certify", function() {
+    gauss <- ripr::gaussian_family(d = 2L, sigma = diag(c(1, 1.5)))
+    pentagon <- ripr::polytope_region(vertices = rbind(
+      c(-2.2, -1.8), c(1.2, -2), c(1.6, -0.4), c(0.2, 0.9), c(-1.8, 0.8)
+    ))
+    null <- ripr::null_model(gauss, pentagon)
+    Q <- gauss(ripr::finite_dist(rbind(c(1, 1.4), c(2, 0.6)), c(0.6, 0.4)))
+    P <- gauss(ripr::gaussian_dist(c(0.6, 0.3), diag(c(0.4, 0.3))))
+    x <- ripr::likelihood(Q, label = "Q") / ripr::likelihood(P, label = "P*")
+    nodes <- ripr::certify_trace(x, null, tol = 1e-8)
+    list(family = gauss, null = null, Q = Q, nodes = nodes)
+  })
+}

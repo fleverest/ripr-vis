@@ -17,7 +17,8 @@ plot_certify(
   iteration = NULL,
   alternative = NULL,
   title = "ripr",
-  part_labels = NULL
+  part_labels = NULL,
+  nx = 112L
 )
 
 plot_compare(
@@ -36,7 +37,8 @@ plot_compare(
 or cumulative seconds.}
 
 \item{alternative}{The alternative \eqn{Q}, whose atoms are marked. Taken
-from \code{x} where it carries one.}
+from \code{x} where it carries one, including the numerator of a certified
+likelihood ratio.}
 
 \item{title}{Short name for the example, used to namespace SVG defs when
 several widgets share a page.}
@@ -47,7 +49,7 @@ represents. Defaults to "part 1", "part 2", ...}
 \item{step}{Which recorded step to draw, counting snapshots from 1;
 defaults to the last.}
 
-\item{nx}{Grid columns for a planar fit's field.}
+\item{nx}{Grid columns for a planar fit's or certification's field.}
 
 \item{iteration}{Which branch-and-bound iteration to draw; defaults to the
 last.}
@@ -87,7 +89,9 @@ draws one frame on the current device, so \code{pdf()}, \code{svg()}, \code{png(
 with its \eqn{G = 1} contour, the mixture's atoms and, where recorded,
 the point attaining the gap.
 \item \code{plot_certify()}: the branch-and-bound partition at one iteration, over
-every cell: live cells shaded by their upper bound, pruned cells grey.
+every cell: live cells shaded by their upper bound, pruned cells grey. On
+the plane the live cells are outlined over the field instead, with the
+incumbent ringed.
 \item \code{plot_compare()}: KL and gap traces of several runs.
 }
 }

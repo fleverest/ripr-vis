@@ -14,7 +14,9 @@
 #'   with its \eqn{G = 1} contour, the mixture's atoms and, where recorded,
 #'   the point attaining the gap.
 #' * `plot_certify()`: the branch-and-bound partition at one iteration, over
-#'   every cell: live cells shaded by their upper bound, pruned cells grey.
+#'   every cell: live cells shaded by their upper bound, pruned cells grey. On
+#'   the plane the live cells are outlined over the field instead, with the
+#'   incumbent ringed.
 #' * `plot_compare()`: KL and gap traces of several runs.
 #'
 #' @inheritParams vis
@@ -138,11 +140,11 @@ plot_fit <- function(x, step = NULL, title = "ripr", part_labels = NULL,
 #' @rdname plots
 #' @export
 plot_certify <- function(x, iteration = NULL, alternative = NULL,
-                         title = "ripr", part_labels = NULL) {
-  p <- resolve_certify(x, alternative, title, part_labels)
+                         title = "ripr", part_labels = NULL, nx = 112L) {
+  p <- resolve_certify(x, alternative, title, part_labels, nx)
   N <- p$nodes
   born <- ifelse(is.na(N$born), 0L, N$born)
-  t_max <- max(vapply(p$upper, length, 1L))
+  t_max <- max(c(0L, vapply(p$upper, length, 1L)))
   if (is.null(iteration)) iteration <- t_max
   t <- iteration
   stop_unless(
@@ -159,6 +161,34 @@ plot_certify <- function(x, iteration = NULL, alternative = NULL,
   rng <- range(upper)
   shade <- ramp[1L + floor(63 * (upper - rng[1L]) /
                               max(diff(rng), .Machine$double.eps))]
+
+  if (p$kind == "certify2d") {
+    op <- plane_frame(p$extent)
+    on.exit(graphics::par(op), add = TRUE)
+    has_field <- !is.null(p$field)
+    if (has_field) plane_field(p$field, p$field$z)
+    draw_polys(N$vertices[settled], identity_xy,
+               col = grDevices::adjustcolor("#e9e5db", 0.88),
+               border = "#dcd6ca", lwd = 0.35)
+    draw_polys(N$vertices[live], identity_xy,
+               col = if (has_field) NA else shade[live],
+               border = "#5f594f", lwd = 0.6)
+    draw_parts_plane(p$seeds, p$extent, fill = FALSE, border = INK)
+    if (!is.null(p$dc)) {
+      seen <- which(born <= t)
+      best <- seen[which.max(as.numeric(p$dc$best)[seen])]
+      graphics::points(
+        matrix(p$dc$best_theta[[best]], nrow = 1L),
+        pch = 1, col = CLAY, cex = 1.6, lwd = 2
+      )
+    }
+    if (length(p$support$atoms)) {
+      draw_atoms(p$support$atoms, p$support$weights, identity_xy,
+                 pch = 1, col = COOL)
+    }
+    draw_atoms(p$marks$q, NULL, to_xy = identity_xy, cex = 0.8)
+    return(invisible(p))
+  }
 
   ternary_frame()
   draw_polys(N$vertices[settled], ternary_xy, col = "#e9e5db",

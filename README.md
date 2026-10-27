@@ -18,6 +18,10 @@ base-graphics plot of one frame, for print.
   step by step, with the mixture's atoms and KL / gap / growth diagnostics.
 - `vis_certify()` / `plot_certify()`: the branch-and-bound search: the
   evolving cell partition, the closing enclosure window, and the search tree.
+  On the plane, the partition is drawn over the field \(E_\theta[X]\), and
+  for a family with a difference-of-convex bound (the Gaussian, in `ripr`
+  with the enclosure interface) a panel plots each node's slack against its
+  squared diameter, under the line the bound guarantees.
 - `vis_compare()` / `plot_compare()`: several fits of one problem
   (Frank–Wolfe against Li–Barron, say) as overlaid KL / gap traces, against
   oracle steps or the clock; two crossed factors can be told apart by colour

@@ -62,7 +62,7 @@ server <- function(input, output, session) {
   output$certify <- renderRiprvis({
     finished <- ripr_finish(
       state(),
-      reoptimise = TRUE, identify = TRUE, record_gap = TRUE
+      correct_weights = TRUE, record_gap = TRUE
     )
     x <- likelihood(Q, label = "Q") / likelihood(finished@P_star, label = "P*")
     nodes <- certify_trace(x, plurality, tol = 1e-9)

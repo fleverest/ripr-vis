@@ -91,7 +91,7 @@ expectation of `Q/P*` and thereby turns the fit into an e-variable.
 ```{r certify}
 finished <- ripr_finish(
   state,
-  reoptimise = TRUE, identify = TRUE, record_gap = TRUE
+  correct_weights = TRUE, record_gap = TRUE
 )
 x <- likelihood(family(q), label = "Q") /
   likelihood(finished@P_star, label = "P*")

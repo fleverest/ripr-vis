@@ -30,7 +30,7 @@ simplex_fixture <- function() {
         ripr::fw_step(record_gap = TRUE) |>
         ripr::em_step()
     }
-    fit <- ripr::ripr_finish(state, reoptimise = TRUE, record_gap = TRUE)
+    fit <- ripr::ripr_finish(state, correct_weights = TRUE, record_gap = TRUE)
     x <- ripr::likelihood(Q) / ripr::likelihood(fit@P_star)
     nodes <- ripr::certify_trace(x, null, tol = 1e-6)
     list(

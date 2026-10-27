@@ -68,8 +68,7 @@ for (i in seq_len(30L)) {
 }
 fit_plur <- ripr_finish(
   state_plur,
-  reoptimise = TRUE,
-  identify = TRUE,
+  correct_weights = TRUE,
   record_gap = TRUE
 )
 ```
@@ -178,8 +177,7 @@ for (i in seq_len(30L)) {
 }
 fit_med <- ripr_finish(
   state_med,
-  reoptimise = TRUE,
-  identify = TRUE,
+  correct_weights = TRUE,
   record_gap = TRUE
 )
 ```
@@ -243,8 +241,7 @@ for (i in seq_len(20L)) {
 }
 fit_cup <- ripr_finish(
   state_cup,
-  reoptimise = TRUE,
-  identify = TRUE,
+  correct_weights = TRUE,
   record_gap = TRUE
 )
 ```

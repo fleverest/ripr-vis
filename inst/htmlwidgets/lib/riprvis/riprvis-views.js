@@ -158,6 +158,7 @@
     upper: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="3.2"/>', "cell bounds"],
     nullRegion: ['<rect x="3" y="2" width="14" height="10" fill="PF2" stroke="PE2" stroke-width="0.8"/>', "null region"],
     altComponents: ['<path d="M10,2L15,7L10,12L5,7Z" fill="INK" stroke="#fff" stroke-width="0.8"/>', "alternative components"],
+    tailPiece: ['<line x1="2" x2="19" y1="7" y2="7" stroke="INK" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>', "tail piece"],
     prunedLine: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="1.6"/>', "pruned cell"]
   };
   function drawLegend(parent, names) {
@@ -390,7 +391,8 @@
           var pickT = function (x) { go(Math.max(0, Math.min(n - 1, Math.round(x))), false); };
           moveMarkers.push(spark(side, { width: sideW, xs: ts, series: [up, lo], title: "bound and attained", xlab: "iteration", onPick: pickT }));
           moveMarkers.push(spark(side, { width: sideW, xs: ts, series: [up.map(function (u, k) { return u - lo[k]; })], title: "window (log)", xlab: "iteration", log: true, onPick: pickT }));
-          drawLegend(side, g === "line" ? ["oneDash", "upper", "prunedLine", "best", "alt", "atom"] : ["live", "pruned", "best", "alt", "atom"]);
+          var hasTail = arr(p.nodes.tail).some(function (v) { return v; });
+          drawLegend(side, g === "line" ? ["oneDash", "upper", "prunedLine", "best", "alt", "atom"] : ["live", "pruned"].concat(hasTail ? ["tailPiece"] : [], ["best", "alt", "atom"]));
         }
       }
 
@@ -553,16 +555,22 @@
         var poly = function (k) { return path(pts(verts[k]).map(function (v) { return P.xy(v); })) + "Z"; };
         // Every cell keeps the colour of its upper bound; the edge tells a
         // pruned cell from a live one. Over the field, pruned cells are washed.
-        // An unbounded piece, under the blend bound, is outlined in dashes.
+        // An unbounded piece, under the blend bound, is outlined in dots,
+        // live or pruned.
         var tails = arr(N.tail);
         var cell = function (k, stroke, width) {
           var z = zu(k), fill = z !== null && z >= C.Z_INF ? P.hatch : R.fieldCSS(z, p.limit, 0);
-          svg("path", { d: poly(k), fill: state.field ? "none" : fill, stroke: stroke, "stroke-width": tails[k] ? width + 0.5 : width, "stroke-dasharray": tails[k] ? "5 3" : null }, P.cells);
+          var dotted = tails[k] ? { stroke: C.INK, "stroke-width": 1.8, "stroke-dasharray": "0.1 4", "stroke-linecap": "round" } : { stroke: stroke, "stroke-width": width };
+          dotted.d = poly(k); dotted.fill = state.field ? "none" : fill;
+          svg("path", dotted, P.cells);
         };
         var dp = st.pruned.map(poly).join("");
         if (state.field) { if (dp) svg("path", { d: dp, fill: C.PRUNED_FILL, "fill-opacity": 0.8, stroke: C.PRUNED_EDGE, "stroke-width": 0.5 }, P.cells); }
-        else st.pruned.forEach(function (k) { cell(k, C.PRUNED_EDGE, 0.5); });
-        st.live.forEach(function (k) { cell(k, C.INK, 0.7); });
+        else st.pruned.forEach(function (k) { if (!tails[k]) cell(k, C.PRUNED_EDGE, 0.5); });
+        st.live.forEach(function (k) { if (!tails[k]) cell(k, C.INK, 0.7); });
+        // Tail pieces last, so that a neighbour does not cover their dots.
+        st.pruned.concat(st.live).forEach(function (k) { if (tails[k] && !state.field) cell(k, C.INK, 0.7); });
+        st.live.forEach(function (k) { if (tails[k] && state.field) cell(k, C.INK, 0.7); });
       }
       drawAtoms(P, pts(p.support.atoms), arr(p.support.weights), ay);
       drawAlt(P, p, ay);

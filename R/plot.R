@@ -19,7 +19,7 @@
 #'   cell coloured by its upper bound on the same palette, live cells edged
 #'   in ink and pruned ones in grey, the best value found marked, and the
 #'   closing window between the bound and the value attained. An unbounded
-#'   piece of an unbounded null, under the blend bound, is outlined in dashes
+#'   piece of an unbounded null, under the blend bound, is outlined in dots
 #'   and runs off the frame.
 #' * `plot_compare()`: KL and gap traces of several runs.
 #'
@@ -323,6 +323,15 @@ plot_bound <- function(
           border = PRUNED_EDGE
         )
       },
+      if (!line && any(as.logical(p$nodes$tail %||% FALSE))) {
+        list(
+          label = "tail piece",
+          segment = TRUE,
+          col = INK,
+          lwd = 1.6,
+          lty = 3
+        )
+      },
       list(label = "best found", pch = 4, col = INK, lwd = 1.6, cex = 1.1),
       list(label = "alternative", pch = 23, bg = INK, col = "white", cex = 1.2)
     ),
@@ -490,22 +499,24 @@ bound_panel <- function(p, t, fill = "upper") {
   } else {
     # Every cell keeps the colour of its upper bound; the edge tells a pruned
     # cell from a live one.
+    # An unbounded piece, under the blend bound, is outlined in dots, live
+    # or pruned.
+    tail <- which(as.logical(N$tail %||% FALSE))
     polys(
-      state$pruned,
-      col = field_colours(zu[state$pruned], p$limit),
+      setdiff(state$pruned, tail),
+      col = field_colours(zu[setdiff(state$pruned, tail)], p$limit),
       border = PRUNED_EDGE,
       lwd = 0.4
     )
     polys(
-      state$live,
-      col = field_colours(zu[state$live], p$limit),
+      setdiff(state$live, tail),
+      col = field_colours(zu[setdiff(state$live, tail)], p$limit),
       border = INK,
       lwd = 0.6
     )
-    # An unbounded piece, under the blend bound, is outlined in dashes.
-    tail <- which(as.logical(N$tail %||% FALSE))
-    polys(intersect(state$pruned, tail), border = PRUNED_EDGE, lwd = 1, lty = 2)
-    polys(intersect(state$live, tail), border = INK, lwd = 1.2, lty = 2)
+    here <- intersect(c(state$pruned, state$live), tail)
+    polys(here, col = field_colours(zu[here], p$limit), border = NA)
+    polys(here, border = INK, lwd = 1.6, lty = 3)
     # A cell with an infinite bound is hatched, one polygon at a time.
     shown <- c(state$pruned, state$live)
     for (i in shown[zu[shown] >= Z_INF]) {

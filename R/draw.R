@@ -238,9 +238,9 @@ problem_legend <- function(p) {
   )
 }
 
-# Where a tail piece's edges leave the frame, an arrow pointing off the plot:
-# one for each of its vertices in the frame and each ray.
-draw_tail_arrows <- function(p, base, rays, inches = 0.2) {
+# Where an unbounded part's edges leave the frame, an arrow pointing off the
+# plot: one for each of its vertices in the frame and each ray.
+draw_ray_arrows <- function(p, base, rays, inches = 0.2) {
   if (is.null(base) || is.null(rays) || p$geometry != "plane") {
     return(invisible())
   }
@@ -390,6 +390,7 @@ draw_parts <- function(p, fill = FALSE, col = INK, lwd = 1, flat = TRUE) {
       next
     }
     n <- nrow(poly)
+    draw_ray_arrows(p, part$base, part$rays)
     # A part that is a line is left to whoever draws over it.
     if (n == 2L && !flat) {
       next

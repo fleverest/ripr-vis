@@ -158,7 +158,8 @@
     upper: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="3.2"/>', "cell bounds"],
     nullRegion: ['<rect x="3" y="2" width="14" height="10" fill="PF2" stroke="PE2" stroke-width="0.8"/>', "null region"],
     altComponents: ['<path d="M10,2L15,7L10,12L5,7Z" fill="INK" stroke="#fff" stroke-width="0.8"/>', "alternative components"],
-    tailPiece: ['<path d="M1,7H16M12,3.5L17,7L12,10.5" fill="none" stroke="INK" stroke-width="1.5"/>', "tail piece, runs on"],
+    tailPiece: ['<line x1="2" x2="19" y1="7" y2="7" stroke="INK" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>', "tail piece"],
+    runsOn: ['<path d="M1,7H16M12,3.5L17,7L12,10.5" fill="none" stroke="INK" stroke-width="1.5"/>', "null runs on"],
     prunedLine: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="1.6"/>', "pruned cell"]
   };
   function drawLegend(parent, names) {
@@ -280,8 +281,30 @@
     return P;
   }
 
+  // Where an unbounded part's edges leave the frame, an arrow pointing off
+  // the plot: one for each of its vertices in the frame and each ray.
+  function rayArrows(P, base, rays) {
+    var lo = [P.xr[0], P.yr[0]], hi = [P.xr[1], P.yr[1]];
+    pts(base).forEach(function (v) {
+      if (v.length < 2 || v[0] < lo[0] || v[0] > hi[0] || v[1] < lo[1] || v[1] > hi[1]) return;
+      pts(rays).forEach(function (u) {
+        var t = Infinity;
+        [0, 1].forEach(function (c) {
+          if (u[c] > 0) t = Math.min(t, (hi[c] - v[c]) / u[c]);
+          if (u[c] < 0) t = Math.min(t, (lo[c] - v[c]) / u[c]);
+        });
+        if (!isFinite(t) || t <= 0) return;
+        var q0 = P.xy(v), q1 = P.xy([v[0] + t * u[0], v[1] + t * u[1]]);
+        var dx = q1[0] - q0[0], dy = q1[1] - q0[1], len = Math.sqrt(dx * dx + dy * dy) || 1;
+        var tip = [q1[0] - dx / len * 3, q1[1] - dy / len * 3];
+        svg("line", { x1: tip[0] - dx / len * 24, y1: tip[1] - dy / len * 24, x2: tip[0], y2: tip[1], stroke: C.INK, "stroke-width": 2, "marker-end": P.arrow }, P.axes);
+      });
+    });
+  }
+
   function drawParts(P, p, filled, skipFlat) {
     arr(p.parts).forEach(function (part) {
+      if (p.geometry === "plane") rayArrows(P, part.base, part.rays);
       // A part that is a line is left to whoever draws over it.
       if (skipFlat && p.geometry !== "line" && pts(part.poly).length === 2) return;
       if (p.geometry === "line") {
@@ -394,7 +417,7 @@
           moveMarkers.push(spark(side, { width: sideW, xs: ts, series: [up, lo], title: "bound and attained", xlab: "iteration", onPick: pickT }));
           moveMarkers.push(spark(side, { width: sideW, xs: ts, series: [up.map(function (u, k) { return u - lo[k]; })], title: "window (log)", xlab: "iteration", log: true, onPick: pickT }));
           var hasTail = arr(p.nodes.tail).some(function (v) { return v; });
-          drawLegend(side, g === "line" ? ["oneDash", "upper", "prunedLine", "best", "alt", "atom"] : ["live", "pruned"].concat(hasTail ? ["tailPiece"] : [], ["best", "alt", "atom"]));
+          drawLegend(side, g === "line" ? ["oneDash", "upper", "prunedLine", "best", "alt", "atom"] : ["live", "pruned"].concat(hasTail ? ["tailPiece", "runsOn"] : [], ["best", "alt", "atom"]));
         }
       }
 
@@ -589,27 +612,6 @@
         // Tail pieces last, so that a neighbour does not cover their dots.
         st.pruned.concat(st.live).forEach(function (k) { if (tails[k] && !state.field) cell(k, C.INK, 0.7); });
         st.live.forEach(function (k) { if (tails[k] && state.field) cell(k, C.INK, 0.7); });
-        // Where a tail piece's edges leave the frame, an arrow pointing off
-        // the plot: one for each of its vertices in the frame and each ray.
-        var bases = arr(N.base), nodeRays = arr(N.rays), lo = [P.xr[0], P.yr[0]], hi = [P.xr[1], P.yr[1]];
-        st.pruned.concat(st.live).forEach(function (k) {
-          if (!tails[k]) return;
-          pts(bases[k]).forEach(function (v) {
-            if (v.length < 2 || v[0] < lo[0] || v[0] > hi[0] || v[1] < lo[1] || v[1] > hi[1]) return;
-            pts(nodeRays[k]).forEach(function (u) {
-              var t = Infinity;
-              [0, 1].forEach(function (c) {
-                if (u[c] > 0) t = Math.min(t, (hi[c] - v[c]) / u[c]);
-                if (u[c] < 0) t = Math.min(t, (lo[c] - v[c]) / u[c]);
-              });
-              if (!isFinite(t) || t <= 0) return;
-              var q0 = P.xy(v), q1 = P.xy([v[0] + t * u[0], v[1] + t * u[1]]);
-              var dx = q1[0] - q0[0], dy = q1[1] - q0[1], len = Math.sqrt(dx * dx + dy * dy) || 1;
-              var tip = [q1[0] - dx / len * 3, q1[1] - dy / len * 3];
-              svg("line", { x1: tip[0] - dx / len * 24, y1: tip[1] - dy / len * 24, x2: tip[0], y2: tip[1], stroke: C.INK, "stroke-width": 2, "marker-end": P.arrow }, P.marks);
-            });
-          });
-        });
       }
       drawAtoms(P, pts(p.support.atoms), arr(p.support.weights), ay);
       drawAlt(P, p, ay);

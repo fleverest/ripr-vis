@@ -152,6 +152,12 @@ part_payload <- function(part, frame, label) {
     b <- c(b, -b[f$eq])
   }
   out <- list(label = label, a = rows(a), b = I(as.numeric(b)))
+  # An unbounded part on the plane: its vertices and rays, a line both ways.
+  g <- part@generators
+  if (frame$geometry == "plane" && nrow(g$r) + nrow(g$l) > 0L) {
+    out$base <- rows(g$v)
+    out$rays <- rows(rbind(g$r, g$l, -g$l))
+  }
   if (frame$geometry == "line") {
     g <- part@generators
     lo <- min(g$v)

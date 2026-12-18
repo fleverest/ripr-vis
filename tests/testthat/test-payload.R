@@ -105,6 +105,11 @@ test_that("a bound payload tracks the tree, the window and the best point", {
     expect_equal(p$upper[[p$t_max + 1L]], p$summary$sup_ub, tolerance = 1e-8)
     expect_length(p$best$theta, p$t_max + 1L)
     expect_true(all(diff(p$best$value) >= -1e-12))
+    # Each node's best vertex value sits under its own bound and under the
+    # best value found by the end.
+    expect_length(p$nodes$lower, length(p$nodes$upper))
+    expect_true(all(p$nodes$lower <= p$nodes$upper * (1 + 1e-9)))
+    expect_true(all(p$nodes$lower <= max(p$best$value) * (1 + 1e-9)))
     expect_length(p$z, length(p$grid$x) * max(1L, length(p$grid$y)))
     # The roots stand at iteration 0; nothing is split away at the end.
     start <- nodes_at(p$nodes, 0L)

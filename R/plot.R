@@ -325,7 +325,12 @@ plot_bound <- function(
         )
       },
       if (line) {
-        list(label = "upper bound", segment = TRUE, col = CLAY, lwd = 2.2)
+        list(
+          label = "cell upper bound",
+          segment = TRUE,
+          col = CLAY,
+          lwd = 2.2
+        )
       } else {
         list(
           label = "live cell",
@@ -335,7 +340,7 @@ plot_bound <- function(
         )
       },
       if (line) {
-        list(label = "pruned", segment = TRUE, col = PRUNED_EDGE, lwd = 2.2)
+        list(label = "cell best value", segment = TRUE, col = COOL, lwd = 2.2)
       } else {
         list(
           label = "pruned cell",
@@ -425,10 +430,14 @@ bound_panel <- function(p, t, fill = "upper") {
   if (p$geometry == "line") {
     env <- open_line(p, p$z)
     draw_curve(env, p$z)
-    step <- function(i, col, lwd) {
+    # A bracket over each cell at `z`, its ends turned down (`-1`) or up.
+    step <- function(i, z, col, lwd, turn = -1) {
       for (k in i) {
+        if (is.na(z[[k]])) {
+          next
+        }
         v <- range(unlist(N$vertices[[k]]))
-        h <- min(zu[[k]], env$zr[[2L]])
+        h <- max(min(z[[k]], env$zr[[2L]]), env$zr[[1L]])
         graphics::segments(
           v[[1L]],
           h,
@@ -442,14 +451,22 @@ bound_panel <- function(p, t, fill = "upper") {
           v,
           h,
           v,
-          h - 0.012 * diff(env$zr),
+          h + turn * 0.012 * diff(env$zr),
           col = col,
           lwd = 0.8
         )
       }
     }
-    step(state$pruned, PRUNED_EDGE, 2.2)
-    step(state$live, CLAY, 2.2)
+    # Each cell's upper bound and the best value at its vertices: pruned
+    # cells in the same colours, drawn thinner.
+    zl <- rep(NA_real_, length(zu))
+    if (!is.null(N$lower)) {
+      zl <- suppressWarnings(log10(as.numeric(N$lower)))
+    }
+    step(state$pruned, zl, COOL, 1.1, turn = 1)
+    step(state$live, zl, COOL, 2.2, turn = 1)
+    step(state$pruned, zu, CLAY, 1.1)
+    step(state$live, zu, CLAY, 2.2)
     draw_support(p, p$support$atoms, p$support$weights, y = env$atoms_y)
     draw_alt(p, y = env$atoms_y)
     if (!is.null(best)) {

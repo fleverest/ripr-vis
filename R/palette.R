@@ -4,6 +4,7 @@
 INK <- "#1f1d1a"
 CLAY <- "#b8452f"
 COOL <- "#2c6e8f"
+COOL <- "#2c6e8f"
 EDGE <- "#8d867a"
 PART_FILL <- "#dedad0"
 PART_EDGE <- "#9c9488"

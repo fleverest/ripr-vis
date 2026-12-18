@@ -163,7 +163,7 @@ project_simplex <- function(b, eps = 1e-9) {
 
 # log10 E_theta[x] at each row of `theta`: `Z_INF` where infinite, `NA` where
 # it is undefined or its computation fails.
-log10_expectation <- function(family, x, theta, engine = NULL) {
+log10_expectation <- function(family, x, theta, engine = NULL, digits = 6L) {
   if (nrow(theta) == 0L) {
     return(numeric(0))
   }
@@ -186,7 +186,7 @@ log10_expectation <- function(family, x, theta, engine = NULL) {
   z[is.nan(z)] <- NA_real_
   z[!is.na(z) & z == Inf] <- Z_INF
   z[!is.na(z) & z == -Inf] <- -Z_INF
-  ifelse(abs(z) < Z_INF, signif(z, 6L), z)
+  ifelse(abs(z) < Z_INF, signif(z, digits), z)
 }
 
 field_on <- function(grid, family, x, engine) {
@@ -508,6 +508,8 @@ bound_payload <- function(
           retired = I(as.integer(nodes$retired)),
           fate = I(as.character(nodes$fate)),
           upper = I(as.numeric(nodes$upper)),
+          # The largest value at each node's own vertices, when evaluated.
+          lower = if (!is.null(best)) I(best$node_lower),
           vertices = lapply(nodes$vertices, rows)
         ),
         t_max = as.integer(t_max),
@@ -515,7 +517,7 @@ bound_payload <- function(
         # parent's: carry the running minimum.
         upper = I(cummin(at_iteration(traces, root_upper))),
         lower = I(at_iteration(incumbents, first_lower)),
-        best = best,
+        best = if (!is.null(best)) best[c("theta", "value")],
         summary = list(
           sup_ub = bound@sup_ub,
           sup_lb = bound@sup_lb,
@@ -540,7 +542,8 @@ best_vertices <- function(nodes, born, t_max, family, x, engine, max_vertices) {
   if (nrow(uniq) > max_vertices) {
     return(NULL)
   }
-  value <- log10_expectation(family, x, uniq, engine)
+  # Unrounded: these are set against each node's bound.
+  value <- log10_expectation(family, x, uniq, engine, digits = 16L)
   value[is.na(value)] <- -Inf
   order_seen <- order(first_seen, -value)
   running <- order_seen[cummax_index(value[order_seen])]
@@ -550,9 +553,12 @@ best_vertices <- function(nodes, born, t_max, family, x, engine, max_vertices) {
     function(t) running[[max(1L, sum(seen_at <= t))]],
     integer(1L)
   )
+  at_vertex <- 10^value[match(key, names(first_seen))]
+  node <- rep(seq_along(nodes$vertices), vapply(nodes$vertices, nrow, 1L))
   list(
     theta = rows(matrix(uniq[pick, ], ncol = d)),
-    value = I(10^value[pick])
+    value = I(10^value[pick]),
+    node_lower = as.numeric(tapply(at_vertex, node, max))
   )
 }
 

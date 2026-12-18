@@ -155,15 +155,15 @@
     added: ['<path d="M10,2V12M5,7H15" stroke="INK" stroke-width="1.6"/>', "atom added"],
     live: ['<rect x="3" y="2" width="14" height="10" fill="#e3ae9a" stroke="INK" stroke-width="0.8"/>', "live cell"],
     pruned: ['<rect x="3" y="2" width="14" height="10" fill="#a9c8d8" stroke="PE" stroke-width="0.8"/>', "pruned cell"],
-    upper: ['<line x1="1" x2="19" y1="7" y2="7" stroke="CLAY" stroke-width="2.4"/>', "upper bound"],
-    prunedLine: ['<line x1="1" x2="19" y1="7" y2="7" stroke="PE" stroke-width="2.4"/>', "pruned"]
+    upper: ['<line x1="1" x2="19" y1="7" y2="7" stroke="CLAY" stroke-width="2.4"/>', "cell upper bound"],
+    prunedLine: ['<line x1="1" x2="19" y1="7" y2="7" stroke="COOL" stroke-width="2.4"/>', "cell best value"]
   };
   function drawLegend(parent, names) {
     var box = html("div", "rv-legend", parent);
     names.forEach(function (nm) {
       var row = html("div", "rv-legend-row", box), m = MARKS[nm];
       row.innerHTML = '<svg width="20" height="14">' +
-        m[0].replace(/INK/g, C.INK).replace(/CLAY/g, C.CLAY).replace(/PF/g, C.PRUNED_FILL).replace(/PE/g, C.PRUNED_EDGE) +
+        m[0].replace(/INK/g, C.INK).replace(/CLAY/g, C.CLAY).replace(/COOL/g, C.COOL).replace(/PF/g, C.PRUNED_FILL).replace(/PE/g, C.PRUNED_EDGE) +
         "</svg><span></span>";
       row.lastChild.textContent = m[1];
     });
@@ -482,13 +482,20 @@
       var zu = function (k) { var u = upper[k]; return u === null ? null : u > 0 ? Math.log10(u) : -C.Z_INF; };
       if (g === "line") {
         ay = drawCurve("b", arr(p.z));
-        var stepAt = function (k, col) {
+        // Each cell's upper bound (ends turned down) and the best value at
+        // its vertices (ends turned up); pruned cells the same, drawn thinner.
+        var lower = arr(N.lower);
+        var stepAt = function (k, z, col, width, turn) {
+          if (z === null || z === undefined || isNaN(z)) return;
           var v = pts(verts[k]).map(function (q) { return q[0]; }), a = Math.min.apply(null, v), b = Math.max.apply(null, v);
-          var y = P.sy(Math.min(zu(k) === null ? P.yr[1] : zu(k), P.yr[1]));
-          svg("path", { d: "M" + P.sx(a) + "," + (y + 4) + "V" + y + "H" + P.sx(b) + "V" + (y + 4), fill: "none", stroke: col, "stroke-width": 2.2 }, P.cells);
+          var y = P.sy(Math.max(Math.min(z, P.yr[1]), P.yr[0]));
+          svg("path", { d: "M" + P.sx(a) + "," + (y + turn * 4) + "V" + y + "H" + P.sx(b) + "V" + (y + turn * 4), fill: "none", stroke: col, "stroke-width": width }, P.cells);
         };
-        st.pruned.forEach(function (k) { stepAt(k, C.PRUNED_EDGE); });
-        st.live.forEach(function (k) { stepAt(k, C.CLAY); });
+        var zl = function (k) { var l = lower[k]; return l === null || l === undefined ? null : l > 0 ? Math.log10(l) : -C.Z_INF; };
+        [[st.pruned, 1.1], [st.live, 2.2]].forEach(function (s) {
+          s[0].forEach(function (k) { stepAt(k, zl(k), C.COOL, s[1], -1); });
+          s[0].forEach(function (k) { stepAt(k, zu(k), C.CLAY, s[1], 1); });
+        });
       } else {
         if (state.field) drawField("b", arr(p.z), p.contour);
         var poly = function (k) { return path(pts(verts[k]).map(function (v) { return P.xy(v); })) + "Z"; };

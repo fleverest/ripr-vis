@@ -7,7 +7,7 @@
     INK: "#1f1d1a", CLAY: "#b8452f", COOL: "#2c6e8f", EDGE: "#8d867a",
     PART_FILL: "#dedad0", PART_EDGE: "#9c9488",
     PRUNED_FILL: "#e6e2d8", PRUNED_EDGE: "#c9c3b6",
-    INF: "#3d0f08", NA: "#cfcabf",
+    HATCH: "#6e665a", HATCH_BG: "#f4f1ea", HATCH_EVERY: 12, HATCH_WIDE: 2, NA: "#cfcabf",
     RUNS: ["#2a6aa8", "#b8452f", "#2f8f6f", "#8455b0", "#b5820a"],
     STOPS: [-1, -0.6, -0.25, 0, 0.25, 0.6, 1],
     COLS: ["#1d4a63", "#2c6e8f", "#a9c8d8", "#f4f1ea", "#e3ae9a", "#b8452f", "#7a2415"],
@@ -21,7 +21,7 @@
   function hex(h) {
     return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   }
-  var RGB = C.COLS.map(hex), RGB_INF = hex(C.INF), RGB_NA = hex(C.NA);
+  var RGB = C.COLS.map(hex), RGB_HATCH = hex(C.HATCH), RGB_HATCH_BG = hex(C.HATCH_BG), RGB_NA = hex(C.NA);
 
   // JSON unboxes length-one vectors and writes an absent value as {}.
   function arr(x) {
@@ -32,12 +32,19 @@
   }
   function pts(x) { return arr(x).map(arr); }
 
-  // [r, g, b] for a log10 value: null for a missing one, the infinite colour
-  // at the sentinel. `wash` mixes towards white.
-  function fieldRGB(z, limit, wash) {
+  // Is raster pixel (i, j) on a line of the crosshatch?
+  function onHatch(i, j) {
+    var m = C.HATCH_EVERY, a = (i + j) % m, b = ((i - j) % m + m) % m;
+    return a < C.HATCH_WIDE || b < C.HATCH_WIDE;
+  }
+
+  // [r, g, b] for a log10 value: null for a missing one; at the sentinel for
+  // infinity, the hatch's line colour where `hatch` and its background
+  // elsewhere. `wash` mixes towards white.
+  function fieldRGB(z, limit, wash, hatch) {
     var c;
     if (z === null || z === undefined || isNaN(z)) return null;
-    if (z >= C.Z_INF) c = RGB_INF;
+    if (z >= C.Z_INF) c = hatch ? RGB_HATCH : RGB_HATCH_BG;
     else {
       var u = Math.max(-1, Math.min(1, z / limit)), i = 0;
       while (i < C.STOPS.length - 2 && u > C.STOPS[i + 1]) i++;
@@ -167,7 +174,7 @@
   }
 
   var api = {
-    C: C, TERNARY: TERNARY, arr: arr, pts: pts, fieldRGB: fieldRGB, fieldCSS: fieldCSS,
+    C: C, TERNARY: TERNARY, arr: arr, pts: pts, fieldRGB: fieldRGB, fieldCSS: fieldCSS, onHatch: onHatch,
     keyTicks: keyTicks, toXY: toXY, toTheta: toTheta, ternaryBary: ternaryBary,
     inPart: inPart, inAnyPart: inAnyPart, gridValue: gridValue, nodesAt: nodesAt,
     fmt: fmt, fmtRatio: fmtRatio, ticks: ticks, ratioTicks: ratioTicks, views: {}

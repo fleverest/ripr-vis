@@ -109,6 +109,25 @@ close_ternary <- function() {
 
 # --- The field ----------------------------------------------------------------
 
+# Crosshatch a polygon (or, by its corners, a rectangle) in the hatch colour.
+hatch_polygon <- function(x, y = NULL) {
+  for (angle in c(45, -45)) {
+    graphics::polygon(
+      x,
+      y,
+      density = 18,
+      angle = angle,
+      col = HATCH_COL,
+      border = NA,
+      lwd = 0.7
+    )
+  }
+}
+
+hatch_rect <- function(x0, y0, x1, y1) {
+  hatch_polygon(c(x0, x1, x1, x0), c(y0, y0, y1, y1))
+}
+
 # Bilinear resampling of a grid field onto `nx` by `ny` points; infinite and
 # missing cells carry over from the nearest grid point.
 resample <- function(x, y, z, nx, ny) {
@@ -158,7 +177,11 @@ draw_field <- function(p, z, contour, res = 420L, wash = 0.7) {
   cols <- field_colours(
     as.vector(fine$z),
     p$limit,
-    wash = ifelse(inside, 0, wash)
+    wash = ifelse(inside, 0, wash),
+    hatch = on_hatch(
+      rep(seq_len(res), times = ny),
+      rep(seq_len(ny), each = res)
+    )
   )
   cols[is.na(cols) & shown] <- NA_COL
   cols[!shown] <- NA
@@ -432,6 +455,14 @@ open_line <- function(p, z) {
     col = cols,
     border = NA
   )
+  # One hatched box per run of infinite values.
+  inf <- !is.na(z) & z >= Z_INF
+  runs <- rle(inf)
+  ends <- cumsum(runs$lengths)
+  for (r in which(runs$values)) {
+    from <- ends[[r]] - runs$lengths[[r]] + 1L
+    hatch_rect(x[[from]] - h, strip[[1L]], x[[ends[[r]]]] + h, strip[[2L]])
+  }
   graphics::abline(h = 0, col = INK, lwd = 0.8, lty = 2)
   list(x = x, inside = inside, atoms_y = strip[[2L]], zr = zr)
 }
@@ -529,7 +560,8 @@ draw_key <- function(
   y <- bar[[1L]] - 1.2 * row
   half <- 0.3 * row
   if (infinite) {
-    graphics::rect(0.1, y - half, 0.24, y + half, col = INF_COL, border = NA)
+    graphics::rect(0.1, y - half, 0.24, y + half, col = HATCH_BG, border = EDGE)
+    hatch_rect(0.1, y - half, 0.24, y + half)
     graphics::text(0.35, y, "infinite", adj = c(0, 0.5), col = INK)
     y <- y - row
   }

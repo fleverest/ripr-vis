@@ -76,7 +76,15 @@ test_that("the palette is neutral at 1 and diverges either side", {
   expect_gt(hot[["red", 1L]], hot[["blue", 1L]])
   expect_gt(cold[["blue", 1L]], cold[["red", 1L]])
   expect_equal(field_colours(5, 1), field_colours(1, 1))
-  expect_equal(field_colours(Z_INF, 1), INF_COL)
+  # Infinite values are hatched: line colour on the lines, background off.
+  expect_equal(field_colours(Z_INF, 1), HATCH_BG)
+  expect_equal(field_colours(Z_INF, 1, hatch = TRUE), HATCH_COL)
+  expect_equal(
+    field_colours(c(0, Z_INF), 1, hatch = TRUE)[[1L]],
+    field_colours(0, 1)
+  )
+  expect_true(on_hatch(0L, 0L))
+  expect_false(on_hatch(5L, 0L))
   expect_true(is.na(field_colours(NA, 1)))
   expect_equal(nice_limit(log10(c(0.5, 1.4))), log10(2))
   expect_equal(nice_limit(c(-5, 7)), 1)

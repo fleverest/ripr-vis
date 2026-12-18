@@ -73,6 +73,8 @@ test_that("the JS core agrees with R on colours and on which nodes stand", {
       "console.log(JSON.stringify({live: st.live, pruned: st.pruned,",
       "  cols: [-2, -0.4, 0, 0.13, 0.7, 999].map(z => hex(R.fieldRGB(z, 1, 0))),",
       "  washed: hex(R.fieldRGB(0.5, 1, 0.7)), ticks: R.keyTicks(p.limit),",
+      "  hatched: hex(R.fieldRGB(999, 1, 0, true)),",
+      "  on: [[0, 0], [5, 0], [13, 1], [7, 9]].map(q => R.onHatch(q[0], q[1])),",
       "  inside: R.inAnyPart(p.parts, [0, 0], 1e-9), outside: R.inAnyPart(p.parts, [3, 3], 1e-9)}));"
     ),
     script
@@ -82,6 +84,8 @@ test_that("the JS core agrees with R on colours and on which nodes stand", {
   expect_equal(out$live + 1L, mine$live)
   expect_equal(as.integer(out$pruned) + 1L, mine$pruned)
   expect_equal(out$cols, field_colours(c(-2, -0.4, 0, 0.13, 0.7, Z_INF), 1))
+  expect_equal(out$hatched, field_colours(Z_INF, 1, hatch = TRUE))
+  expect_equal(out$on, on_hatch(c(0L, 5L, 13L, 7L), c(0L, 0L, 1L, 9L)))
   expect_equal(out$washed, field_colours(0.5, 1, wash = 0.7))
   expect_equal(out$ticks, key_ticks(p$limit))
   expect_true(out$inside)

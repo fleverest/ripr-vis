@@ -9,7 +9,11 @@ PART_FILL <- "#dedad0"
 PART_EDGE <- "#9c9488"
 PRUNED_FILL <- "#e6e2d8"
 PRUNED_EDGE <- "#c9c3b6"
-INF_COL <- "#3d0f08"
+# An infinite expectation is crosshatched: lines of `HATCH_COL` on `HATCH_BG`.
+HATCH_COL <- "#6e665a"
+HATCH_BG <- "#f4f1ea"
+HATCH_EVERY <- 12L
+HATCH_WIDE <- 2L
 NA_COL <- "#cfcabf"
 RUN_COLOURS <- c("#2a6aa8", "#b8452f", "#2f8f6f", "#8455b0", "#b5820a")
 RUN_DASHES <- c(
@@ -46,9 +50,15 @@ field_rgb <- function(z, limit) {
   matrix(out, ncol = 3L)
 }
 
-# Colours for `z`: infinite values get `INF_COL`, missing ones `NA`. `wash`
-# (0 to 1) mixes towards white.
-field_colours <- function(z, limit, wash = 0) {
+# Is raster pixel `(i, j)` on a line of the crosshatch?
+on_hatch <- function(i, j) {
+  (i + j) %% HATCH_EVERY < HATCH_WIDE | (i - j) %% HATCH_EVERY < HATCH_WIDE
+}
+
+# Colours for `z`: infinite values get the hatch's line colour where `hatch`
+# and its background elsewhere, missing ones `NA`. `wash` (0 to 1) mixes
+# towards white.
+field_colours <- function(z, limit, wash = 0, hatch = FALSE) {
   z <- as.numeric(z)
   out <- rep(NA_character_, length(z))
   inf <- !is.na(z) & z >= Z_INF
@@ -60,8 +70,9 @@ field_colours <- function(z, limit, wash = 0) {
     out[ok] <- grDevices::rgb(rgb[, 1L], rgb[, 2L], rgb[, 3L])
   }
   if (any(inf)) {
-    rgb <- as.vector(grDevices::col2rgb(INF_COL)) / 255
-    rgb <- outer(1 - wash[inf], rgb) + wash[inf]
+    hatch <- rep_len(hatch, length(z))[inf]
+    rgb <- t(grDevices::col2rgb(ifelse(hatch, HATCH_COL, HATCH_BG))) / 255
+    rgb <- rgb + (1 - rgb) * wash[inf]
     out[inf] <- grDevices::rgb(rgb[, 1L], rgb[, 2L], rgb[, 3L])
   }
   tolower(out)

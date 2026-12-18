@@ -44,7 +44,8 @@
   function fieldImage(p, z, wide) {
     var gx = arr(p.grid.x), gy = arr(p.grid.y), nx = gx.length, ny = gy.length;
     var line = p.geometry === "line";
-    var w = wide || 300, h = line ? 1 : Math.max(2, Math.round(w * (gy[ny - 1] - gy[0]) / (gx[nx - 1] - gx[0])));
+    // A line's strip gets a few rows, so that the hatch for infinity shows.
+    var w = wide || 300, h = line ? 12 : Math.max(2, Math.round(w * (gy[ny - 1] - gy[0]) / (gx[nx - 1] - gx[0])));
     var cv = document.createElement("canvas");
     cv.width = w; cv.height = h;
     var ctx = cv.getContext("2d"), img = ctx.createImageData(w, h), d = img.data;
@@ -57,7 +58,7 @@
         var theta = R.toTheta(x, y, p.geometry), o = 4 * (j * w + i);
         if (p.geometry === "ternary" && Math.min(theta[0], theta[1], theta[2]) < -1e-9) { d[o + 3] = 0; continue; }
         var v = R.gridValue(z, nx, line ? 1 : ny, fx, fy);
-        var c = R.fieldRGB(v, p.limit, R.inAnyPart(parts, theta, tol) ? 0 : C.WASH) || [207, 202, 191];
+        var c = R.fieldRGB(v, p.limit, R.inAnyPart(parts, theta, tol) ? 0 : C.WASH, R.onHatch(i, j)) || [207, 202, 191];
         d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
       }
     }
@@ -130,7 +131,10 @@
       text(s, 26, y + 3.5, tk[1], { "class": "rv-tick", "font-weight": one ? 700 : 400 });
     });
     if (infinite) {
-      svg("rect", { x: 2, y: H + 2, width: 16, height: 9, fill: C.INF }, s);
+      svg("rect", { x: 2, y: H + 2, width: 16, height: 9, fill: C.HATCH_BG, stroke: C.EDGE, "stroke-width": 0.6 }, s);
+      svg("path", { d: "M2," + (H + 8) + "l6,-6M7," + (H + 11) + "l9,-9M14," + (H + 11) + "l4,-4" +
+                       "M2," + (H + 5) + "l6,6M5," + (H + 2) + "l9,9M12," + (H + 2) + "l6,6",
+                    stroke: C.HATCH, "stroke-width": 0.9, fill: "none" }, s);
       text(s, 26, H + 10, "infinite", { "class": "rv-tick" });
     }
   }
@@ -188,6 +192,10 @@
     var mk = svg("marker", { id: id + "a", viewBox: "0 0 10 10", refX: 8.5, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: "auto-start-reverse" }, defs);
     svg("path", { d: "M1,1.5L9,5L1,8.5", fill: "none", stroke: C.INK, "stroke-width": 1.6 }, mk);
     P.arrow = "url(#" + id + "a)";
+    var hp = svg("pattern", { id: id + "h", width: 8, height: 8, patternUnits: "userSpaceOnUse" }, defs);
+    svg("rect", { width: 8, height: 8, fill: C.HATCH_BG }, hp);
+    svg("path", { d: "M0,0L8,8M0,8L8,0", stroke: C.HATCH, "stroke-width": 1, fill: "none" }, hp);
+    P.hatch = "url(#" + id + "h)";
     var clip = g === "ternary" ? null : "url(#" + id + ")";
     var layer = function (clipped) { return svg("g", { "clip-path": clipped ? clip : null }, s); };
     P.bands = layer(true); P.field = layer(true); P.cells = layer(true); P.parts = layer(true);
@@ -480,7 +488,8 @@
         var dp = st.pruned.map(poly).join("");
         if (dp) svg("path", { d: dp, fill: C.PRUNED_FILL, "fill-opacity": state.field ? 0.8 : 1, stroke: C.PRUNED_EDGE, "stroke-width": 0.5 }, P.cells);
         st.live.forEach(function (k) {
-          svg("path", { d: poly(k), fill: state.field ? "none" : R.fieldCSS(zu(k), p.limit, 0), stroke: C.INK, "stroke-width": 0.7 }, P.cells);
+          var z = zu(k), fill = state.field ? "none" : z !== null && z >= C.Z_INF ? P.hatch : R.fieldCSS(z, p.limit, 0);
+          svg("path", { d: poly(k), fill: fill, stroke: C.INK, "stroke-width": 0.7 }, P.cells);
         });
       }
       drawAtoms(P, pts(p.support.atoms), arr(p.support.weights), ay);

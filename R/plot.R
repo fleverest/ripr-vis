@@ -490,6 +490,10 @@ bound_panel <- function(p, t, fill = "upper") {
       border = INK,
       lwd = 0.6
     )
+    # A cell with an infinite bound is hatched, one polygon at a time.
+    for (i in state$live[zu[state$live] >= Z_INF]) {
+      hatch_polygon(to_xy(unrows(N$vertices[[i]]), p$geometry))
+    }
   }
   draw_parts(p, lwd = 1.2)
   draw_support(p, p$support$atoms, p$support$weights)

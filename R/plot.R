@@ -326,7 +326,7 @@ plot_bound <- function(
       },
       if (line) {
         list(
-          label = "cell bound, best value",
+          label = "cell bounds",
           segment = TRUE,
           col = INK,
           lwd = 2.6

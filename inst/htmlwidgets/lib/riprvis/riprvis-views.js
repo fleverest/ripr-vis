@@ -155,7 +155,7 @@
     added: ['<path d="M10,2V12M5,7H15" stroke="INK" stroke-width="1.6"/>', "atom added"],
     live: ['<rect x="3" y="2" width="14" height="10" fill="#e3ae9a" stroke="INK" stroke-width="0.8"/>', "live cell"],
     pruned: ['<rect x="3" y="2" width="14" height="10" fill="#a9c8d8" stroke="PE" stroke-width="0.8"/>', "pruned cell"],
-    upper: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="3.2"/>', "cell bound, best value"],
+    upper: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="3.2"/>', "cell bounds"],
     prunedLine: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="1.6"/>', "pruned cell"]
   };
   function drawLegend(parent, names) {

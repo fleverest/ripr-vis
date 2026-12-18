@@ -280,8 +280,10 @@
     return P;
   }
 
-  function drawParts(P, p, filled) {
+  function drawParts(P, p, filled, skipFlat) {
     arr(p.parts).forEach(function (part) {
+      // A part that is a line is left to whoever draws over it.
+      if (skipFlat && p.geometry !== "line" && pts(part.poly).length === 2) return;
       if (p.geometry === "line") {
         var iv = arr(part.poly), open = arr(part.open);
         if (iv[1] < iv[0]) return;
@@ -360,7 +362,7 @@
         root.insertBefore(lg, top);
         return;
       }
-      drawParts(P, p, false);
+      drawParts(P, p, false, kind === "bound");
 
       moveMarkers = [];
       var side = html("div", "rv-side", wide ? top : root);
@@ -560,13 +562,20 @@
         var tails = arr(N.tail);
         var cell = function (k, stroke, width) {
           var z = zu(k), fill = z !== null && z >= C.Z_INF ? P.hatch : R.fieldCSS(z, p.limit, 0);
-          // A cell with no area (a null that is a line in the plane): a thick
-          // line in its bound's colour on an ink casing, dotted for a tail.
+          // A cell with no area (a null that is a line in the plane): a band
+          // in its bound's colour, thinly edged, with a tick at each end; a
+          // tail piece's edge is dotted. Over the field, a plain line.
           var ends = pts(verts[k]);
-          if (ends.length === 2 && !state.field) {
-            var a = P.xy(ends[0]), b = P.xy(ends[1]), wide = stroke === C.INK ? 5 : 3;
-            svg("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: C.INK, "stroke-width": wide + 3, "stroke-dasharray": tails[k] ? "2 3" : null }, P.cells);
-            svg("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: R.fieldCSS(z === null ? null : Math.min(z, C.Z_INF - 1), p.limit, 0), "stroke-width": wide }, P.cells);
+          if (ends.length === 2) {
+            var a = P.xy(ends[0]), b = P.xy(ends[1]), wide = stroke === C.INK ? 9 : 6;
+            var line = function (extra) { var at = { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }; for (var key in extra) at[key] = extra[key]; svg("line", at, P.cells); };
+            if (state.field) { line({ stroke: C.INK, "stroke-width": 1.4 }); return; }
+            line({ stroke: C.INK, "stroke-width": wide + 1.6, "stroke-dasharray": tails[k] ? "2 3" : null });
+            line({ stroke: R.fieldCSS(z === null ? null : Math.min(z, C.Z_INF - 1), p.limit, 0), "stroke-width": wide });
+            var dx = b[0] - a[0], dy = b[1] - a[1], len = Math.sqrt(dx * dx + dy * dy) || 1, h = wide / 2 + 0.8;
+            [a, b].forEach(function (q) {
+              svg("line", { x1: q[0] + dy / len * h, y1: q[1] - dx / len * h, x2: q[0] - dy / len * h, y2: q[1] + dx / len * h, stroke: C.EDGE, "stroke-width": 0.7 }, P.cells);
+            });
             return;
           }
           var dotted = tails[k] ? { stroke: C.INK, "stroke-width": 1.8, "stroke-dasharray": "0.1 4", "stroke-linecap": "round" } : { stroke: stroke, "stroke-width": width };

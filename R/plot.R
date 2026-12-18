@@ -517,28 +517,45 @@ bound_panel <- function(p, t, fill = "upper") {
     here <- intersect(c(state$pruned, state$live), tail)
     polys(here, col = field_colours(zu[here], p$limit), border = NA)
     polys(here, border = INK, lwd = 1.6, lty = 3)
-    # A cell with no area (a null that is a line in the plane) is a thick
-    # line in its bound's colour on an ink casing, dotted for a tail piece.
+    # A cell with no area (a null that is a line in the plane) is a band in
+    # its bound's colour, thinly edged, with a tick at each end; a tail
+    # piece's edge is dotted.
     flat <- which(lengths(N$vertices) <= 2L)
     for (i in intersect(c(state$pruned, state$live), flat)) {
       xy <- to_xy(unrows(N$vertices[[i]]), p$geometry)
       if (nrow(xy) < 2L) {
         next
       }
-      wide <- if (i %in% state$live) 4 else 2.4
-      for (pass in list(
-        list(col = INK, lwd = wide + 2.4, lty = if (i %in% tail) 3 else 1),
-        list(col = field_colours(min(zu[[i]], Z_INF - 1), p$limit), lwd = wide)
-      )) {
+      wide <- if (i %in% state$live) 7 else 4.5
+      band <- function(...) {
         graphics::segments(
           xy[1L, 1L],
           xy[1L, 2L],
           xy[2L, 1L],
           xy[2L, 2L],
-          col = pass$col,
-          lwd = pass$lwd,
-          lty = pass$lty %||% 1,
-          lend = 1
+          lend = 1,
+          ...
+        )
+      }
+      band(col = INK, lwd = wide + 1.2, lty = if (i %in% tail) 3 else 1)
+      band(col = field_colours(min(zu[[i]], Z_INF - 1), p$limit), lwd = wide)
+      # Ticks across the band, in inches so that they are square to it.
+      along <- c(
+        graphics::grconvertX(xy[, 1L], "user", "inches"),
+        graphics::grconvertY(xy[, 2L], "user", "inches")
+      )
+      d <- c(along[[2L]] - along[[1L]], along[[4L]] - along[[3L]])
+      across <- c(-d[[2L]], d[[1L]]) / sqrt(sum(d^2)) * (wide + 1.2) / 144
+      for (e in 1:2) {
+        cx <- along[[e]]
+        cy <- along[[e + 2L]]
+        graphics::segments(
+          graphics::grconvertX(cx - across[[1L]], "inches", "user"),
+          graphics::grconvertY(cy - across[[2L]], "inches", "user"),
+          graphics::grconvertX(cx + across[[1L]], "inches", "user"),
+          graphics::grconvertY(cy + across[[2L]], "inches", "user"),
+          col = EDGE,
+          lwd = 0.6
         )
       }
     }
@@ -548,7 +565,7 @@ bound_panel <- function(p, t, fill = "upper") {
       hatch_polygon(to_xy(unrows(N$vertices[[i]]), p$geometry))
     }
   }
-  draw_parts(p, lwd = 1.2)
+  draw_parts(p, lwd = 1.2, flat = fill == "field")
   draw_support(p, p$support$atoms, p$support$weights)
   draw_alt(p)
   draw_oracle(p, best)

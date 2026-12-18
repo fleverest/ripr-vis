@@ -339,13 +339,17 @@ draw_field <- function(p, z, contour, res = 420L, wash = 0.7) {
 
 # Outline the parts: solid along facets, nothing along the frame where a part
 # continues past it.
-draw_parts <- function(p, fill = FALSE, col = INK, lwd = 1) {
+draw_parts <- function(p, fill = FALSE, col = INK, lwd = 1, flat = TRUE) {
   for (part in p$parts) {
     poly <- unrows(part$poly)
     if (is.null(poly)) {
       next
     }
     n <- nrow(poly)
+    # A part that is a line is left to whoever draws over it.
+    if (n == 2L && !flat) {
+      next
+    }
     if (n == 1L) {
       graphics::points(poly, pch = 15, col = col, cex = 0.7)
       next

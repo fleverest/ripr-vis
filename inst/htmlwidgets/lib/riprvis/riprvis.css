@@ -37,3 +37,4 @@
 .riprvis .rv-legend { margin-top: 4px; }
 .riprvis .rv-legend-row { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 16px; }
 .riprvis .rv-legend-inline { display: flex; gap: 16px; flex-wrap: wrap; padding: 0 0 4px 56px; }
+.riprvis .rv-under { flex-direction: row; gap: 18px; align-items: flex-start; padding-left: 44px; }

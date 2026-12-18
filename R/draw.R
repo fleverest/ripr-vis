@@ -83,7 +83,7 @@ open_ternary <- function() {
   graphics::plot.new()
   graphics::plot.window(
     xlim = c(-0.04, 1.04),
-    ylim = c(-0.09, sqrt(3) / 2 + 0.07),
+    ylim = c(-0.14, sqrt(3) / 2 + 0.12),
     asp = 1,
     xaxs = "i",
     yaxs = "i"
@@ -476,9 +476,13 @@ draw_key <- function(
   on.exit(graphics::par(op))
   graphics::plot.new()
   graphics::plot.window(c(0, 1), c(0, 1), xaxs = "i", yaxs = "i")
-  n_marks <- length(marks) + infinite
-  legend_h <- min(0.5, 0.07 * n_marks + 0.03)
-  bar <- c(legend_h + 0.06, 0.93)
+  # Legend rows are a fixed height on paper; the bar takes what is left, up
+  # to a limit.
+  pin_h <- graphics::par("pin")[[2L]]
+  n_rows <- length(marks) + infinite
+  row <- min(0.2 / pin_h, 0.5 / max(1, n_rows))
+  bar_h <- min(1.5 / pin_h, 0.93 - row * (n_rows + 1.2))
+  bar <- c(0.93 - bar_h, 0.93)
   zs <- seq(-limit, limit, length.out = 128L)
   ys <- bar[[1L]] + (zs + limit) / (2 * limit) * diff(bar)
   hy <- (ys[[2L]] - ys[[1L]]) / 2
@@ -522,11 +526,12 @@ draw_key <- function(
     cex = 0.85 * graphics::par("cex"),
     col = INK
   )
-  y <- legend_h - 0.02
+  y <- bar[[1L]] - 1.2 * row
+  half <- 0.3 * row
   if (infinite) {
-    graphics::rect(0.1, y - 0.02, 0.24, y + 0.02, col = INF_COL, border = NA)
+    graphics::rect(0.1, y - half, 0.24, y + half, col = INF_COL, border = NA)
     graphics::text(0.35, y, "infinite", adj = c(0, 0.5), col = INK)
-    y <- y - 0.07
+    y <- y - row
   }
   for (m in marks) {
     label <- m$label
@@ -555,9 +560,9 @@ draw_key <- function(
     } else if (!is.null(m$rect)) {
       graphics::rect(
         0.1,
-        y - 0.02,
+        y - half,
         0.24,
-        y + 0.02,
+        y + half,
         col = m$col,
         border = m$border
       )
@@ -565,7 +570,7 @@ draw_key <- function(
       do.call(graphics::points, c(list(x = 0.17, y = y), m))
     }
     graphics::text(0.35, y, label, adj = c(0, 0.5), col = INK)
-    y <- y - 0.07
+    y <- y - row
   }
 }
 
@@ -633,7 +638,7 @@ draw_trace <- function(x, y, at, ylab, log = FALSE, y2 = NULL, labels = NULL) {
 log_ticks <- function(yr) {
   lo <- floor(log10(yr[[1L]]))
   hi <- ceiling(log10(yr[[2L]]))
-  10^seq(hi, lo, by = -max(1, ceiling((hi - lo) / 4)))
+  10^seq(hi, lo, by = -max(1, ceiling((hi - lo) / 3)))
 }
 
 log_labels <- function(at) {

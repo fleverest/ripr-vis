@@ -22,8 +22,7 @@ Imports:
     grDevices,
     htmlwidgets,
     jsonlite,
-    stats,
-    utils
+    stats
 Suggests:
     htmltools,
     knitr,

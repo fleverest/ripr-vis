@@ -231,7 +231,8 @@ plot_fit <- function(
     key = if (key) function() draw_key(p$limit, marks, infinite),
     bottom = if (trace) bottom,
     ncol = ncol,
-    geometry = p$geometry
+    geometry = p$geometry,
+    aspect = panel_aspect(p)
   )
   invisible(p)
 }
@@ -314,13 +315,15 @@ plot_bound <- function(
   line <- p$geometry == "line"
   marks <- c(
     list(
-      list(
-        label = "g = 1",
-        segment = TRUE,
-        col = INK,
-        lwd = 1.3,
-        lty = if (line) 2 else 1
-      ),
+      if (line || fill == "field") {
+        list(
+          label = "g = 1",
+          segment = TRUE,
+          col = INK,
+          lwd = 1.3,
+          lty = if (line) 2 else 1
+        )
+      },
       if (line) {
         list(label = "upper bound", segment = TRUE, col = CLAY, lwd = 2.2)
       } else {
@@ -383,21 +386,22 @@ plot_bound <- function(
     n_panels = length(at),
     panel = function(i) {
       bound_panel(p, at[[i]], fill)
-      ub <- format(signif(as.numeric(p$upper)[[at[[i]] + 1L]], 5L))
+      ub <- format(signif(as.numeric(p$upper)[[at[[i]] + 1L]], 6L))
       lead <- paste0(
         if (nzchar(p$title)) paste0(p$title, ", "),
         "iteration ",
         at[[i]],
         ":"
       )
-      panel_title(bquote(.(lead) ~ sup <= .(ub)))
+      panel_title(paste(lead, "bound", ub))
     },
     key = if (key) {
       function() draw_key(p$limit, Filter(Negate(is.null), marks), infinite)
     },
     bottom = if (window) bottom,
     ncol = ncol,
-    geometry = p$geometry
+    geometry = p$geometry,
+    aspect = panel_aspect(p)
   )
   invisible(p)
 }
@@ -561,7 +565,15 @@ plot_compare <- function(
 # Lay out `n_panels` panels, an optional key column and an optional bottom row
 # of two small plots. A lone panel with neither is drawn where the device
 # stands.
-small_multiples <- function(n_panels, panel, key, bottom, ncol, geometry) {
+small_multiples <- function(
+  n_panels,
+  panel,
+  key,
+  bottom,
+  ncol,
+  geometry,
+  aspect = NULL
+) {
   mar <- switch(
     geometry,
     ternary = c(0.6, 0.6, 1.6, 0.6),
@@ -586,15 +598,39 @@ small_multiples <- function(n_panels, panel, key, bottom, ncol, geometry) {
     nxt <- nxt + 1L
   }
   if (!is.null(bottom)) {
-    last <- c(rep(nxt + 1L, ncol), rep(nxt + 2L, ncol), if (!is.null(key)) 0L)
+    # The key runs the full height, alongside the bottom row too.
+    last <- c(rep(nxt + 1L, ncol), rep(nxt + 2L, ncol), if (!is.null(key)) nxt)
     m <- rbind(m, last)
   }
-  widths <- c(rep(1, 2L * ncol), if (!is.null(key)) graphics::lcm(4.3))
+  key_cm <- 4.3
+  widths <- c(rep(1, 2L * ncol), if (!is.null(key)) graphics::lcm(key_cm))
   heights <- c(rep(1, nrow), if (!is.null(bottom)) 0.52)
   graphics::layout(m, widths = widths, heights = heights)
   on.exit(graphics::layout(1))
   op <- graphics::par(cex = 0.8, mar = mar)
   on.exit(graphics::par(op), add = TRUE, after = FALSE)
+  if (!is.null(aspect)) {
+    # Fit the panel rows to the panels' shape, so equal-scale panels leave no
+    # gap above the bottom row.
+    din <- graphics::par("din")
+    mai <- graphics::par("mai")
+    col_w <- (din[[1L]] - if (!is.null(key)) key_cm / 2.54 else 0) / ncol
+    panel_h <- (col_w - mai[[2L]] - mai[[4L]]) * aspect + mai[[1L]] + mai[[3L]]
+    # Leave the bottom row at least 1.5 inches.
+    room <- if (is.null(bottom)) 0 else 1.5
+    panel_h <- min(panel_h, (din[[2L]] - room) / nrow)
+    rest <- din[[2L]] - nrow * panel_h
+    if (panel_h > 0.8) {
+      heights <- c(
+        rep(graphics::lcm(panel_h * 2.54), nrow),
+        if (!is.null(bottom)) {
+          graphics::lcm(min(rest, 0.75 * panel_h, 1.9) * 2.54)
+        }
+      )
+      graphics::layout(m, widths = widths, heights = heights)
+      graphics::par(cex = 0.8, mar = mar)
+    }
+  }
   for (i in seq_len(n_panels)) {
     panel(i)
   }
@@ -605,6 +641,17 @@ small_multiples <- function(n_panels, panel, key, bottom, ncol, geometry) {
     bottom()
   }
   invisible()
+}
+
+# Height over width of a panel's plot region where the frame fixes it.
+panel_aspect <- function(p) {
+  if (p$geometry == "ternary") {
+    return((sqrt(3) / 2 + 0.26) / 1.08)
+  }
+  if (p$geometry == "plane" && isTRUE(p$frame$equal)) {
+    return(diff(as.numeric(p$frame$y)) / diff(as.numeric(p$frame$x)))
+  }
+  NULL
 }
 
 # Up to `k` of `have`, spread evenly and keeping both ends.

@@ -215,7 +215,7 @@
         svg("line", { x1: x0 - 4, x2: x0, y1: sy(tk[0]), y2: sy(tk[0]), "class": "rv-axis" }, P.axes);
         text(P.axes, x0 - 7, sy(tk[0]) + 3.5, tk[1], { "class": "rv-tick", "text-anchor": "end" });
       });
-      var yl = text(P.axes, 0, 0, "", { "class": "rv-lab", "text-anchor": "middle", transform: "translate(11," + (y0 + ph / 2) + ") rotate(-90)" });
+      var yl = text(P.axes, 0, 0, "", { "class": "rv-lab", "text-anchor": "middle", transform: "translate(" + (x0 - m.l + 11) + "," + (y0 + ph / 2) + ") rotate(-90)" });
       if (bare) yl.textContent = "";
       else if (g === "line") yl.innerHTML = 'E<tspan dy="3" font-size="9">\u03b8</tspan><tspan dy="-3">[Q / P]</tspan>';
       else yl.textContent = axisLabel(p.frame.axes[1]);
@@ -288,7 +288,7 @@
       if (kind === "compare") return buildCompare(W, H);
       var root = html("div", "rv-root", el);
       var wide = W >= 540 && kind !== "problem", sideW = wide ? 190 : 0;
-      var ctrlH = kind === "problem" ? 0 : 38;
+      var ctrlH = kind === "problem" ? 0 : wide ? 38 : 38 + 160;
       var top = html("div", "rv-top", root);
       var main = html("div", "rv-main", top);
       P = panel(main, p, Math.max(200, W - sideW - (wide ? 14 : 0)), Math.max(160, H - ctrlH - (kind === "problem" ? 20 : 42)));
@@ -297,8 +297,14 @@
       if (kind === "problem") { drawAlt(P, p, g === "line" ? P.y0 + P.ph / 2 : undefined); return; }
 
       moveMarkers = [];
-      if (wide) {
-        var side = html("div", "rv-side", top);
+      var side = html("div", "rv-side", wide ? top : root);
+      if (!wide) {
+        // Too narrow for a side column: the key and legend go underneath.
+        side.className = "rv-side rv-under";
+        drawKey(side, p, 110, false);
+        drawLegend(side, kind === "fit" ? ["alt", "atom", "oracle", "slide", "added"]
+          : g === "line" ? ["upper", "prunedLine", "best", "alt", "atom"] : ["live", "pruned", "best", "alt", "atom"]);
+      } else {
         side.style.width = sideW + "px";
         var inf = kind === "fit"
           ? steps.some(function (s) { return arr(s.z).some(function (v) { return v !== null && v >= C.Z_INF; }); })
@@ -319,7 +325,7 @@
           var pickT = function (x) { go(Math.max(0, Math.min(n - 1, Math.round(x))), false); };
           moveMarkers.push(spark(side, { width: sideW, xs: ts, series: [up, lo], title: "bound and attained", xlab: "iteration", onPick: pickT }));
           moveMarkers.push(spark(side, { width: sideW, xs: ts, series: [up.map(function (u, k) { return u - lo[k]; })], title: "window (log)", xlab: "iteration", log: true, onPick: pickT }));
-          drawLegend(side, g === "line" ? ["oneDash", "upper", "prunedLine", "best", "alt", "atom"] : ["one", "live", "pruned", "best", "alt", "atom"]);
+          drawLegend(side, g === "line" ? ["oneDash", "upper", "prunedLine", "best", "alt", "atom"] : ["live", "pruned", "best", "alt", "atom"]);
         }
       }
 

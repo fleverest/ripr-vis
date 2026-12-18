@@ -1,465 +1,633 @@
-# Static plots: the same views as the widgets, drawn with base graphics for
-# print. Each draws one frame on the current device and returns its payload
-# invisibly.
+# Static plots: the same views as the widgets, in base graphics, for print.
 
-#' Static plots of a RIPr problem, fit, certification or comparison
+#' Static plots of a RIPr problem, fit, bound or comparison
 #'
-#' Base-graphics counterparts of the [vis] widgets, for publications: each
-#' draws one frame on the current device, so `pdf()`, `svg()`, `png()`,
-#' `par(mfrow = )` and `layout()` all apply. They take the same inputs as the
-#' `vis_*()` verbs, including a saved payload.
+#' Base-graphics counterparts of the [vis] widgets. `plot_fit()` and
+#' `plot_bound()` lay out one panel per requested step or iteration as small
+#' multiples on a shared frame and colour scale, with one colour key and a
+#' small trace underneath. They take the same inputs as the `vis_*()` verbs,
+#' including a saved payload.
 #'
-#' * `plot_problem()`: the null's parts and the alternative's support.
-#' * `plot_fit()`: the field \eqn{G(\theta) = E_\theta[Q/P_i]} at one step,
-#'   with its \eqn{G = 1} contour, the mixture's atoms and, where recorded,
-#'   the point attaining the gap.
-#' * `plot_certify()`: the branch-and-bound partition at one iteration, over
-#'   every cell: live cells shaded by their upper bound, pruned cells grey. On
-#'   the plane the live cells are outlined over the field instead, with the
-#'   incumbent ringed.
+#' * `plot_problem()`: the null's parts and the alternative's atoms.
+#' * `plot_fit()`: \eqn{g(\theta) = E_\theta[Q / P]} for the mixture \eqn{P}
+#'   at each step, in a diverging palette about 1 (red above, blue below),
+#'   with the level \eqn{g = 1}, the mixture's atoms (area proportional to
+#'   weight), the oracle's point and, for sliding Frank--Wolfe steps, each
+#'   atom's slide.
+#' * `plot_bound()`: the branch-and-bound partition at each iteration: live
+#'   cells coloured by their upper bound on the same palette, pruned cells
+#'   grey, the best value found marked, and the closing window between the
+#'   bound and the value attained.
 #' * `plot_compare()`: KL and gap traces of several runs.
 #'
+#' On a one-parameter problem the panels plot \eqn{g(\theta)} as a curve on a
+#' log axis, the palette running along a strip at its foot; the bound's
+#' intervals sit above the curve as steps.
+#'
+#' With a single panel and `key = FALSE`, `trace = FALSE` (or `window =
+#' FALSE`) the verbs draw one frame on the current device and leave the layout
+#' alone, so they compose under `par(mfrow = )` or `layout()`.
+#'
 #' @inheritParams vis
-#' @param step Which recorded step to draw, counting snapshots from 1;
-#'   defaults to the last.
-#' @param iteration Which branch-and-bound iteration to draw; defaults to the
-#'   last.
-#' @param y Which traces `plot_compare()` draws: `"both"` (two panels),
-#'   `"kl"` or `"gap"`.
-#' @param x What `plot_compare()` puts on the horizontal axis: oracle steps
-#'   or cumulative seconds.
-#' @param legend Draw a legend?
+#' @param steps Which steps to draw, as numbered in the fit's trace (0 is the
+#'   starting mixture). Defaults to up to four spread over the snapshots.
+#' @param at Which branch-and-bound iterations to draw (0 is the undivided
+#'   null). Defaults to up to four, spaced geometrically.
+#' @param fill What colours the live cells: each cell's `"upper"` bound, or
+#'   the `"field"` itself with the cells outlined over it.
+#' @param key Draw the colour key and the legend of marks?
+#' @param trace,window Draw the small traces under the panels: KL and gap
+#'   against step, or the bound and attained value against iteration?
+#' @param slides Draw the slides of sliding Frank--Wolfe steps?
+#' @param ncol Panels per row.
+#' @param y Which traces `plot_compare()` draws: `"both"`, `"kl"` or `"gap"`.
+#' @param by What `plot_compare()` puts on the horizontal axis: `"step"` or
+#'   cumulative `"time"` in seconds.
 #' @return The payload drawn, invisibly.
 #' @examplesIf requireNamespace("ripr", quietly = TRUE)
-#' family <- ripr::multinomial_family(n_trials = 10L, k = 3L)
-#' part <- function(j) {
-#'   v <- diag(3)
-#'   v[1L, ] <- replace(numeric(3), c(1L, j), 0.5)
-#'   ripr::simplex_region(vertices = v)
-#' }
-#' null <- ripr::null_model(family, part(2) | part(3))
+#' fam <- ripr::poisson_family(exposure = 5, chart = "log_rate")
+#' null <- ripr::null_model(
+#'   fam,
+#'   ripr::polytope_region(vertices = rbind(-0.5, 0.5))
+#' )
+#' Q <- fam(ripr::finite_dist(atoms = rbind(-1.2, 1.1), weights = c(0.5, 0.5)))
 #' state <- ripr::ripr_init(
-#'   family(c(0.4, 0.34, 0.26)), null,
+#'   Q,
+#'   null,
+#'   engine = ripr::truncated_engine(),
 #'   control = ripr::ripr_control(snapshot = "all")
 #' ) |>
-#'   ripr::fw_step(times = 5L, record_gap = TRUE)
-#' op <- par(mfrow = c(1, 2))
-#' plot_problem(state)
-#' plot_fit(state)
-#' par(op)
-#' plot_compare(state)
+#'   ripr::sfw_step(times = 2L, record_gap = TRUE)
+#' plot_fit(state, steps = c(0, 1))
 #' @name plots
 NULL
 
-# The deck's palette, shared with the widgets.
-INK <- "#1f1d1a"
-CLAY <- "#b8452f"
-COOL <- "#2c6e8f"
-EDGE <- "#8d867a"
-PART_FILL <- "#dedad0"
-PART_EDGE <- "#9c9488"
-RUN_COLOURS <- c("#2a6aa8", "#b8452f", "#2f8f6f", "#8455b0", "#b5820a")
-# The widget's dash patterns (dotted, dashed, solid, dash-dot) as R `lty`s.
-RUN_DASHES <- c(
-  dotted = "13", dashed = "63", solid = "solid", "dash-dot" = "8323"
-)
-
 #' @rdname plots
 #' @export
-plot_problem <- function(x, alternative = NULL, title = "ripr",
-                         part_labels = NULL) {
-  p <- resolve_problem(x, alternative, title, part_labels)
-  if (p$kind == "problem_simplex") {
-    ternary_frame()
-    draw_parts_simplex(p$seeds, fill = TRUE)
-    ternary_outline()
-    draw_atoms(p$marks$q, p$marks$weights, to_xy = ternary_xy)
-    ternary_labels()
-  } else {
-    op <- plane_frame(p$extent)
-    on.exit({
-      graphics::box()
-      graphics::par(op)
-    })
-    draw_parts_plane(p$seeds, p$extent, fill = TRUE)
-    draw_atoms(p$marks$q, p$marks$weights, to_xy = identity_xy)
-  }
-  invisible(p)
-}
-
-#' @rdname plots
-#' @export
-plot_fit <- function(x, step = NULL, title = "ripr", part_labels = NULL,
-                     nx = 112L) {
-  p <- resolve_fit(x, title, part_labels, nx)
-  n_steps <- length(p$fit$support)
-  if (is.null(step)) step <- n_steps
-  stop_unless(
-    length(step) == 1L && step >= 1L && step <= n_steps,
-    "`step` must be between 1 and ", n_steps
-  )
-  support <- p$fit$support[[step]]
-  target <- p$fit$gap_theta[[step]]
-
-  if (p$kind == "fit_simplex") {
-    ternary_frame()
-    simplex_field(p$lattice, p$fit$ratio[[step]])
-    draw_parts_simplex(p$seeds, fill = FALSE, border = INK)
-    ternary_outline()
-    to_xy <- ternary_xy
-  } else {
-    op <- plane_frame(p$extent)
-    on.exit({
-      graphics::box()
-      graphics::par(op)
-    })
-    plane_field(p$fit$field, p$fit$z[[step]])
-    draw_parts_plane(p$seeds, p$extent, fill = FALSE, border = INK)
-    # Base graphics clips to the region plot.new() set, before the frame
-    # was fitted to the extent, so marks off the extent are dropped here.
-    to_xy <- function(b) {
-      b <- as_points(b)
-      ok <- b[, 1L] >= p$extent$x[1L] & b[, 1L] <= p$extent$x[2L] &
-        b[, 2L] >= p$extent$y[1L] & b[, 2L] <= p$extent$y[2L]
-      b[ok, , drop = FALSE]
-    }
-  }
-  draw_atoms(
-    support$atoms, support$weights, to_xy = to_xy,
-    pch = 1, col = COOL, lwd = 1.4
-  )
-  draw_atoms(p$marks$q, NULL, to_xy = to_xy, cex = 0.7)
-  if (length(target) > 1L || !is.na(target[[1L]])) {
-    xy <- to_xy(as_points(as.numeric(unlist(target))))
-    graphics::points(xy, pch = 1, cex = 2, col = CLAY, lwd = 2)
-  }
-  if (p$kind == "fit_simplex") ternary_labels()
-  invisible(p)
-}
-
-#' @rdname plots
-#' @export
-plot_certify <- function(x, iteration = NULL, alternative = NULL,
-                         title = "ripr", part_labels = NULL, nx = 112L) {
-  p <- resolve_certify(x, alternative, title, part_labels, nx)
-  N <- p$nodes
-  born <- ifelse(is.na(N$born), 0L, N$born)
-  t_max <- max(c(0L, vapply(p$upper, length, 1L)))
-  if (is.null(iteration)) iteration <- t_max
-  t <- iteration
-  stop_unless(
-    length(t) == 1L && t >= 0L && t <= t_max,
-    "`iteration` must be between 0 and ", t_max
-  )
-  retired <- N$retired
-  split_by_t <- N$fate == "split" & !is.na(retired) & retired <= t
-  alive <- born <= t & !split_by_t
-  settled <- alive & N$fate == "pruned" & !is.na(retired) & retired <= t
-  live <- alive & !settled
-  upper <- as.numeric(N$upper)
-  ramp <- grDevices::colorRampPalette(c("#f6f2e8", CLAY))(64)
-  rng <- range(upper)
-  shade <- ramp[1L + floor(63 * (upper - rng[1L]) /
-                              max(diff(rng), .Machine$double.eps))]
-
-  if (p$kind == "certify2d") {
-    op <- plane_frame(p$extent)
-    on.exit(graphics::par(op), add = TRUE)
-    has_field <- !is.null(p$field)
-    if (has_field) plane_field(p$field, p$field$z)
-    draw_polys(N$vertices[settled], identity_xy,
-               col = grDevices::adjustcolor("#e9e5db", 0.88),
-               border = "#dcd6ca", lwd = 0.35)
-    draw_polys(N$vertices[live], identity_xy,
-               col = if (has_field) NA else shade[live],
-               border = "#5f594f", lwd = 0.6)
-    draw_parts_plane(p$seeds, p$extent, fill = FALSE, border = INK)
-    if (!is.null(p$dc)) {
-      seen <- which(born <= t)
-      best <- seen[which.max(as.numeric(p$dc$best)[seen])]
-      graphics::points(
-        matrix(p$dc$best_theta[[best]], nrow = 1L),
-        pch = 1, col = CLAY, cex = 1.6, lwd = 2
+plot_problem <- function(
+  x,
+  alternative = NULL,
+  frame = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  title = "",
+  part_labels = NULL
+) {
+  p <- resolve_problem(x, alternative, frame, xlim, ylim, title, part_labels)
+  if (p$geometry == "line") {
+    op <- graphics::par(mar = c(3.2, 1, 1.6, 1))
+    on.exit(graphics::par(op))
+    graphics::plot.new()
+    graphics::plot.window(as.numeric(p$frame$x), c(-1, 1), xaxs = "i")
+    for (part in p$parts) {
+      iv <- as.numeric(part$poly)
+      graphics::rect(
+        iv[[1L]],
+        -0.25,
+        iv[[2L]],
+        0.25,
+        col = PART_FILL,
+        border = NA
+      )
+      graphics::segments(
+        iv[!as.logical(part$open)],
+        -0.25,
+        y1 = 0.25,
+        col = PART_EDGE
       )
     }
-    if (length(p$support$atoms)) {
-      draw_atoms(p$support$atoms, p$support$weights, identity_xy,
-                 pch = 1, col = COOL)
-    }
-    draw_atoms(p$marks$q, NULL, to_xy = identity_xy, cex = 0.8)
-    return(invisible(p))
+    graphics::abline(h = 0, col = EDGE, lwd = 0.8)
+    draw_alt(p, y = 0)
+    graphics::axis(
+      1,
+      col = EDGE,
+      col.axis = INK,
+      lwd = 0,
+      lwd.ticks = 0.8,
+      tcl = -0.3,
+      mgp = c(2, 0.5, 0)
+    )
+    graphics::title(xlab = axis_expr(p$frame, 1L), line = 1.9, col.lab = INK)
+  } else if (p$geometry == "ternary") {
+    op <- graphics::par(mar = c(0.6, 0.6, 1.6, 0.6))
+    on.exit(graphics::par(op))
+    open_ternary()
+    draw_parts(p, fill = TRUE, col = PART_EDGE)
+    close_ternary()
+    draw_alt(p)
+  } else {
+    op <- graphics::par(mar = c(3.2, 3.6, 1.6, 0.8))
+    on.exit(graphics::par(op))
+    inner <- open_plane(p$frame)
+    draw_parts(p, fill = TRUE, col = PART_EDGE)
+    draw_alt(p)
+    close_plane(p$frame, inner)
   }
-
-  ternary_frame()
-  draw_polys(N$vertices[settled], ternary_xy, col = "#e9e5db",
-             border = "#dcd6ca", lwd = 0.35)
-  draw_polys(N$vertices[live], ternary_xy, col = shade[live],
-             border = "#948d80", lwd = 0.5)
-  draw_parts_simplex(p$seeds, fill = FALSE, border = INK)
-  ternary_outline()
-  draw_atoms(p$marks$q, NULL, to_xy = ternary_xy, cex = 0.7)
-  ternary_labels()
+  panel_title(p$title)
   invisible(p)
 }
 
 #' @rdname plots
 #' @export
-plot_compare <- function(runs, labels = NULL, colour_by = NULL, dash_by = NULL,
-                         dashes = NULL, y = c("both", "kl", "gap"),
-                         x = c("step", "time"), legend = TRUE) {
+plot_fit <- function(
+  x,
+  steps = NULL,
+  key = TRUE,
+  trace = TRUE,
+  slides = TRUE,
+  ncol = NULL,
+  n = NULL,
+  limit = NULL,
+  engine = NULL,
+  frame = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  title = "",
+  part_labels = NULL
+) {
+  if (!is_payload(x) && is.null(steps)) {
+    steps <- spread_steps(snapshot_steps(x), 4L)
+  }
+  p <- resolve_fit(
+    x,
+    steps,
+    n,
+    limit,
+    engine,
+    frame,
+    xlim,
+    ylim,
+    title,
+    part_labels
+  )
+  have <- vapply(p$steps, function(s) as.integer(s$step), integer(1L))
+  steps <- as.integer(steps %||% spread_steps(have, 4L))
+  idx <- match(steps, have)
+  stop_unless(
+    !anyNA(idx),
+    "the payload has no step ",
+    paste(steps[is.na(idx)], collapse = ", ")
+  )
+  infinite <- any(vapply(
+    p$steps[idx],
+    function(s) any(as.numeric(s$z) >= Z_INF, na.rm = TRUE),
+    logical(1L)
+  ))
+  any_slides <- slides &&
+    any(vapply(p$steps[idx], function(s) length(s$slides) > 0L, logical(1L)))
+  marks <- c(
+    list(
+      list(
+        label = "g = 1",
+        segment = TRUE,
+        col = INK,
+        lwd = 1.3,
+        lty = if (p$geometry == "line") 2 else 1
+      ),
+      list(label = "alternative", pch = 23, bg = INK, col = "white", cex = 1.2),
+      list(
+        label = "mixture atom",
+        pch = 21,
+        bg = "white",
+        col = INK,
+        lwd = 1.3,
+        cex = 1.3
+      ),
+      list(label = "largest g", pch = 4, col = INK, lwd = 1.6, cex = 1.1)
+    ),
+    if (any_slides) {
+      list(
+        list(label = "slide", arrow = TRUE),
+        list(label = "atom added", pch = 3, col = INK, lwd = 1.6, cex = 1.1)
+      )
+    }
+  )
+  bottom <- function() {
+    op <- graphics::par(mar = c(3, 4.6, 0.8, 1))
+    on.exit(graphics::par(op))
+    draw_trace(
+      as.numeric(p$trace$step),
+      as.numeric(p$trace$kl),
+      steps,
+      "KL(Q || P)",
+      labels = list(x = "step")
+    )
+    draw_trace(
+      as.numeric(p$trace$step),
+      as.numeric(p$trace$gap),
+      steps,
+      "gap",
+      log = TRUE,
+      labels = list(x = "step")
+    )
+  }
+  small_multiples(
+    n_panels = length(idx),
+    panel = function(i) {
+      s <- p$steps[[idx[[i]]]]
+      fit_panel(p, s, slides = slides)
+      panel_title(step_label(s, p$title))
+    },
+    key = if (key) function() draw_key(p$limit, marks, infinite),
+    bottom = if (trace) bottom,
+    ncol = ncol,
+    geometry = p$geometry
+  )
+  invisible(p)
+}
+
+step_label <- function(s, title = "") {
+  lab <- if (s$step == 0L) {
+    "start"
+  } else {
+    paste0("step ", s$step, " (", s$phase, ")")
+  }
+  if (nzchar(title)) paste0(title, ": ", lab) else lab
+}
+
+# One fit panel on the current device.
+fit_panel <- function(p, s, slides = TRUE) {
+  if (p$geometry == "line") {
+    env <- open_line(p, s$z)
+    draw_curve(env, s$z)
+    y <- env$atoms_y
+    if (slides) {
+      draw_slides(p, s$slides, y = y)
+    }
+    draw_support(p, s$atoms, s$weights, y = y)
+    draw_alt(p, y = y)
+    if (shows_oracle(s)) {
+      draw_oracle(p, s$oracle, y = min(log10(1 + s$gap), env$zr[[2L]]))
+    }
+    close_line(p)
+    return(invisible())
+  }
+  if (p$geometry == "ternary") {
+    open_ternary()
+  } else {
+    inner <- open_plane(p$frame)
+  }
+  draw_field(p, s$z, s$contour)
+  draw_parts(p)
+  if (slides) {
+    draw_slides(p, s$slides)
+  }
+  draw_support(p, s$atoms, s$weights)
+  draw_alt(p)
+  if (shows_oracle(s)) {
+    draw_oracle(p, s$oracle)
+  }
+  if (p$geometry == "ternary") close_ternary() else close_plane(p$frame, inner)
+}
+
+# The oracle's point means something only while the gap is open.
+shows_oracle <- function(s) {
+  !is.null(s$oracle) && is.finite(s$gap) && s$gap > 1e-8
+}
+
+#' @rdname plots
+#' @export
+plot_bound <- function(
+  x,
+  at = NULL,
+  fill = c("upper", "field"),
+  key = TRUE,
+  window = TRUE,
+  ncol = NULL,
+  n = NULL,
+  limit = NULL,
+  engine = NULL,
+  frame = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  title = "",
+  part_labels = NULL
+) {
+  fill <- match.arg(fill)
+  p <- resolve_bound(x, n, limit, engine, frame, xlim, ylim, title, part_labels)
+  at <- as.integer(at %||% spread_iterations(p$t_max, 4L))
+  stop_unless(
+    all(at >= 0L & at <= p$t_max),
+    "`at` must lie between 0 and ",
+    p$t_max
+  )
+  line <- p$geometry == "line"
+  marks <- c(
+    list(
+      list(
+        label = "g = 1",
+        segment = TRUE,
+        col = INK,
+        lwd = 1.3,
+        lty = if (line) 2 else 1
+      ),
+      if (line) {
+        list(label = "upper bound", segment = TRUE, col = CLAY, lwd = 2.2)
+      } else {
+        list(
+          label = "live cell",
+          rect = TRUE,
+          col = FIELD_COLS[[5L]],
+          border = INK
+        )
+      },
+      if (line) {
+        list(label = "pruned", segment = TRUE, col = PRUNED_EDGE, lwd = 2.2)
+      } else {
+        list(
+          label = "pruned cell",
+          rect = TRUE,
+          col = PRUNED_FILL,
+          border = PRUNED_EDGE
+        )
+      },
+      list(label = "best found", pch = 4, col = INK, lwd = 1.6, cex = 1.1),
+      list(label = "alternative", pch = 23, bg = INK, col = "white", cex = 1.2)
+    ),
+    if (length(p$support$atoms)) {
+      list(list(
+        label = "mixture atom",
+        pch = 21,
+        bg = "white",
+        col = INK,
+        lwd = 1.3,
+        cex = 1.3
+      ))
+    }
+  )
+  infinite <- any(as.numeric(p$z) >= Z_INF, na.rm = TRUE)
+  bottom <- function() {
+    op <- graphics::par(mar = c(3, 4.6, 0.8, 1))
+    on.exit(graphics::par(op))
+    t <- seq(0L, p$t_max)
+    upper <- as.numeric(p$upper)
+    lower <- as.numeric(p$lower)
+    draw_trace(
+      t,
+      upper,
+      at,
+      "bound, attained",
+      y2 = lower,
+      labels = list(x = "iteration")
+    )
+    draw_trace(
+      t,
+      upper - lower,
+      at,
+      "window",
+      log = TRUE,
+      labels = list(x = "iteration")
+    )
+  }
+  small_multiples(
+    n_panels = length(at),
+    panel = function(i) {
+      bound_panel(p, at[[i]], fill)
+      ub <- format(signif(as.numeric(p$upper)[[at[[i]] + 1L]], 5L))
+      lead <- paste0(
+        if (nzchar(p$title)) paste0(p$title, ", "),
+        "iteration ",
+        at[[i]],
+        ":"
+      )
+      panel_title(bquote(.(lead) ~ sup <= .(ub)))
+    },
+    key = if (key) {
+      function() draw_key(p$limit, Filter(Negate(is.null), marks), infinite)
+    },
+    bottom = if (window) bottom,
+    ncol = ncol,
+    geometry = p$geometry
+  )
+  invisible(p)
+}
+
+# One bound panel on the current device, at iteration `t`.
+bound_panel <- function(p, t, fill = "upper") {
+  N <- p$nodes
+  state <- nodes_at(N, t)
+  upper <- as.numeric(N$upper)
+  zu <- suppressWarnings(log10(upper))
+  zu[!is.na(upper) & upper == Inf] <- Z_INF
+  best <- if (!is.null(p$best)) p$best$theta[[t + 1L]]
+
+  if (p$geometry == "line") {
+    env <- open_line(p, p$z)
+    draw_curve(env, p$z)
+    step <- function(i, col, lwd) {
+      for (k in i) {
+        v <- range(unlist(N$vertices[[k]]))
+        h <- min(zu[[k]], env$zr[[2L]])
+        graphics::segments(
+          v[[1L]],
+          h,
+          v[[2L]],
+          h,
+          col = col,
+          lwd = lwd,
+          lend = 1
+        )
+        graphics::segments(
+          v,
+          h,
+          v,
+          h - 0.012 * diff(env$zr),
+          col = col,
+          lwd = 0.8
+        )
+      }
+    }
+    step(state$pruned, PRUNED_EDGE, 2.2)
+    step(state$live, CLAY, 2.2)
+    draw_support(p, p$support$atoms, p$support$weights, y = env$atoms_y)
+    draw_alt(p, y = env$atoms_y)
+    if (!is.null(best)) {
+      draw_oracle(
+        p,
+        best,
+        y = min(log10(as.numeric(p$best$value)[[t + 1L]]), env$zr[[2L]])
+      )
+    }
+    close_line(p)
+    return(invisible())
+  }
+
+  if (p$geometry == "ternary") {
+    open_ternary()
+  } else {
+    inner <- open_plane(p$frame)
+  }
+  polys <- function(i, ...) {
+    if (!length(i)) {
+      return(invisible())
+    }
+    xy <- do.call(
+      rbind,
+      lapply(N$vertices[i], function(v) {
+        rbind(to_xy(unrows(v), p$geometry), c(NA, NA))
+      })
+    )
+    graphics::polygon(xy, ...)
+  }
+  if (fill == "field") {
+    draw_field(p, p$z, p$contour)
+    polys(
+      state$pruned,
+      col = grDevices::adjustcolor(PRUNED_FILL, 0.8),
+      border = PRUNED_EDGE,
+      lwd = 0.4
+    )
+    polys(state$live, col = NA, border = INK, lwd = 0.6)
+  } else {
+    polys(state$pruned, col = PRUNED_FILL, border = PRUNED_EDGE, lwd = 0.4)
+    polys(
+      state$live,
+      col = field_colours(zu[state$live], p$limit),
+      border = INK,
+      lwd = 0.6
+    )
+  }
+  draw_parts(p, lwd = 1.2)
+  draw_support(p, p$support$atoms, p$support$weights)
+  draw_alt(p)
+  draw_oracle(p, best)
+  if (p$geometry == "ternary") close_ternary() else close_plane(p$frame, inner)
+}
+
+#' @rdname plots
+#' @export
+plot_compare <- function(
+  runs,
+  labels = NULL,
+  y = c("both", "kl", "gap"),
+  by = c("step", "time"),
+  key = TRUE
+) {
   y <- match.arg(y)
-  x <- match.arg(x)
-  p <- resolve_compare(runs, labels, colour_by, dash_by, dashes)
+  by <- match.arg(by)
+  p <- resolve_compare(runs, labels)
   panels <- if (y == "both") c("kl", "gap") else y
   if (length(panels) == 2L) {
-    op <- graphics::par(mfrow = c(2L, 1L), mar = c(4, 4.5, 1, 1))
+    op <- graphics::par(mfrow = c(2L, 1L), mar = c(3.4, 4.6, 0.8, 1))
     on.exit(graphics::par(op))
   }
-  colour <- function(r) {
-    if (r$colour <= length(RUN_COLOURS)) RUN_COLOURS[r$colour] else EDGE
-  }
-  dashed <- !is.null(p$legend$dash)
-  # The pattern of dash level i: the one the payload names for it, else the
-  # positional default, as in the widget.
-  level_lty <- function(i) {
-    named <- as.character(p$legend$dashes)
-    if (i <= length(named)) {
-      unname(RUN_DASHES[named[i]])
-    } else {
-      unname(RUN_DASHES[(i - 1L) %% length(RUN_DASHES) + 1L])
-    }
-  }
-  lty <- function(r) if (dashed) level_lty(r$dash) else "solid"
+  colour <- function(i) if (i <= length(RUN_COLOURS)) RUN_COLOURS[[i]] else EDGE
   for (what in panels) {
-    xs <- lapply(p$runs, function(r) as.numeric(if (x == "step") r$step else r$time))
+    xs <- lapply(p$runs, function(r) as.numeric(r[[by]]))
     ys <- lapply(p$runs, function(r) as.numeric(r[[what]]))
-    ok <- unlist(Map(function(a, b) is.finite(a) & is.finite(b) &
-                       (what == "kl" | b > 0), xs, ys))
-    all_x <- unlist(xs)[ok]
-    all_y <- unlist(ys)[ok]
+    keep <- Map(
+      function(a, b) is.finite(a) & is.finite(b) & (what == "kl" | b > 0),
+      xs,
+      ys
+    )
+    all_x <- unlist(Map(`[`, xs, keep))
+    all_y <- unlist(Map(`[`, ys, keep))
     stop_unless(length(all_y) > 0L, "no finite ", what, " values to draw")
     graphics::plot(
-      range(all_x), range(all_y), type = "n",
+      range(all_x),
+      range(all_y),
+      type = "n",
       log = if (what == "gap") "y" else "",
-      xlab = if (x == "step") "oracle step" else "seconds",
-      ylab = if (what == "kl") "KL(Q || P)" else "Frank-Wolfe gap",
-      bty = "l", las = 1
+      xlab = if (by == "step") "step" else "seconds",
+      ylab = if (what == "kl") "KL(Q || P)" else "gap",
+      bty = "l",
+      las = 1,
+      mgp = c(2.2, 0.6, 0)
     )
     for (i in seq_along(p$runs)) {
-      keep <- is.finite(xs[[i]]) & is.finite(ys[[i]]) &
-        (what == "kl" | ys[[i]] > 0)
       graphics::lines(
-        xs[[i]][keep], ys[[i]][keep],
-        col = colour(p$runs[[i]]), lty = lty(p$runs[[i]]), lwd = 1.5
+        xs[[i]][keep[[i]]],
+        ys[[i]][keep[[i]]],
+        col = colour(i),
+        lwd = 1.5
       )
     }
-  }
-  if (legend) {
-    # Grouped runs are keyed by their groups, as in the widget; ungrouped
-    # runs by their labels.
-    if (is.null(p$legend$colour) && !dashed) {
-      lbl <- vapply(p$runs, function(r) r$label, "")
-      col <- vapply(p$runs, colour, "")
-      lt <- rep("solid", length(lbl))
-    } else {
-      lc <- as.character(p$legend$colour)
-      ld <- as.character(p$legend$dash)
-      lbl <- c(lc, ld)
-      col <- c(utils::head(c(RUN_COLOURS, rep(EDGE, length(lc))), length(lc)),
-               rep(INK, length(ld)))
-      lt <- c(rep("solid", length(lc)),
-              vapply(seq_along(ld), level_lty, ""))
+    if (key && what == panels[[1L]] && length(p$runs) > 1L) {
+      graphics::legend(
+        "topright",
+        legend = vapply(p$runs, function(r) r$label, character(1L)),
+        col = vapply(seq_along(p$runs), colour, character(1L)),
+        lwd = 1.5,
+        bty = "n",
+        cex = 0.85
+      )
     }
-    graphics::legend(
-      "topright", legend = lbl, bty = "n",
-      col = col, lty = lt, lwd = 1.5, cex = 0.8, seg.len = 3
-    )
   }
   invisible(p)
 }
 
+# --- Layout -------------------------------------------------------------------
 
-# --- Ternary drawing -------------------------------------------------------------
-
-# theta_1 at the apex, theta_2 bottom left, theta_3 bottom right.
-TERNARY <- rbind(c(0.5, sqrt(3) / 2), c(0, 0), c(1, 0))
-
-ternary_xy <- function(b) as_points(b) %*% TERNARY
-
-identity_xy <- function(b) as_points(b)
-
-ternary_frame <- function() {
-  graphics::plot.new()
-  graphics::plot.window(
-    xlim = c(-0.06, 1.06), ylim = c(-0.08, sqrt(3) / 2 + 0.06), asp = 1
+# Lay out `n_panels` panels, an optional key column and an optional bottom row
+# of two small plots. A lone panel with neither is drawn where the device
+# stands.
+small_multiples <- function(n_panels, panel, key, bottom, ncol, geometry) {
+  mar <- switch(
+    geometry,
+    ternary = c(0.6, 0.6, 1.6, 0.6),
+    line = c(3.2, 4.2, 1.6, 0.8),
+    c(3.2, 3.8, 1.6, 0.8)
   )
-}
-
-ternary_outline <- function() {
-  graphics::polygon(TERNARY, border = EDGE, lwd = 1.2)
-}
-
-ternary_labels <- function() {
-  graphics::text(TERNARY[1L, 1L], TERNARY[1L, 2L], quote(theta[1]),
-                 pos = 3, font = 3, col = INK)
-  graphics::text(TERNARY[2L, 1L], TERNARY[2L, 2L], quote(theta[2]),
-                 pos = 1, font = 3, col = INK)
-  graphics::text(TERNARY[3L, 1L], TERNARY[3L, 2L], quote(theta[3]),
-                 pos = 1, font = 3, col = INK)
-}
-
-draw_polys <- function(vertex_lists, to_xy, ...) {
-  if (length(vertex_lists) == 0L) return(invisible())
-  xy <- do.call(rbind, lapply(vertex_lists, function(v) {
-    rbind(to_xy(unrows(v)), c(NA, NA))
-  }))
-  graphics::polygon(xy, ...)
-}
-
-draw_parts_simplex <- function(seeds, fill, border = PART_EDGE) {
-  if (fill) {
-    draw_polys(seeds, ternary_xy, col = PART_FILL, border = NA)
+  if (n_panels == 1L && is.null(key) && is.null(bottom)) {
+    op <- graphics::par(mar = mar)
+    on.exit(graphics::par(op))
+    panel(1L)
+    return(invisible())
   }
-  draw_polys(seeds, ternary_xy, border = border, lty = 2, lwd = 1)
-}
-
-# Atom area proportional to weight, with a floor so light atoms stay visible.
-draw_atoms <- function(q, weights, to_xy, pch = 19, col = INK, cex = NULL,
-                       lwd = 1) {
-  if (length(q) == 0L) return(invisible())
-  pts <- unrows(q)
-  if (is.null(cex)) {
-    w <- as.numeric(weights)
-    cex <- if (length(w)) pmax(0.4, 1.4 * sqrt(w / max(w))) else 1
+  ncol <- as.integer(ncol %||% min(n_panels, 4L))
+  nrow <- (n_panels - 1L) %/% ncol + 1L
+  # Each panel spans two layout columns, so the bottom row halves evenly.
+  cells <- rep(seq_len(nrow * ncol), each = 2L)
+  cells[cells > n_panels] <- 0L
+  m <- matrix(cells, nrow = nrow, byrow = TRUE)
+  nxt <- n_panels
+  if (!is.null(key)) {
+    m <- cbind(m, nxt + 1L)
+    nxt <- nxt + 1L
   }
-  # Sizes go with their points through any filtering `to_xy` does.
-  cex <- rep_len(cex, nrow(pts))
-  keep <- vapply(seq_len(nrow(pts)), function(i) nrow(to_xy(pts[i, ])) > 0L, TRUE)
-  graphics::points(to_xy(pts), pch = pch, col = col, cex = cex[keep], lwd = lwd)
+  if (!is.null(bottom)) {
+    last <- c(rep(nxt + 1L, ncol), rep(nxt + 2L, ncol), if (!is.null(key)) 0L)
+    m <- rbind(m, last)
+  }
+  widths <- c(rep(1, 2L * ncol), if (!is.null(key)) graphics::lcm(4.3))
+  heights <- c(rep(1, nrow), if (!is.null(bottom)) 0.52)
+  graphics::layout(m, widths = widths, heights = heights)
+  on.exit(graphics::layout(1))
+  op <- graphics::par(cex = 0.8, mar = mar)
+  on.exit(graphics::par(op), add = TRUE, after = FALSE)
+  for (i in seq_len(n_panels)) {
+    panel(i)
+  }
+  if (!is.null(key)) {
+    key()
+  }
+  if (!is.null(bottom)) {
+    bottom()
+  }
+  invisible()
 }
 
-# The deck's diverging colours about G = 1, on log10 G clamped to +-1.2.
-field_colours <- function(z) {
-  stops <- c(-1.2, -0.4, 0, 0.4, 1.2)
-  cols <- grDevices::col2rgb(
-    c("#e7edf1", "#cbdae3", "#f7f4ec", "#dd9b83", CLAY)
-  ) / 255
-  z <- pmin(pmax(z, -1.2), 1.2)
-  grDevices::rgb(
-    stats::approx(stops, cols[1L, ], z)$y,
-    stats::approx(stops, cols[2L, ], z)$y,
-    stats::approx(stops, cols[3L, ], z)$y
+# Up to `k` of `have`, spread evenly and keeping both ends.
+spread_steps <- function(have, k) {
+  if (length(have) <= k) {
+    return(have)
+  }
+  have[unique(round(seq(1, length(have), length.out = k)))]
+}
+
+# Up to `k` iterations from 0 to `t_max`, spaced geometrically.
+spread_iterations <- function(t_max, k) {
+  if (t_max < k) {
+    return(seq(0L, t_max))
+  }
+  as.integer(unique(round(c(0, exp(seq(0, log(t_max), length.out = k - 1L))))))
+}
+
+snapshot_steps <- function(x) {
+  x <- unfinish(x)
+  stop_unless(
+    has_prop(x, "snapshots"),
+    "`x` must be a ripr state or fit, or a payload"
   )
-}
-
-# `inside` (same shape as `z`) blanks the field outside the region drawn; the
-# G = 1 contour comes from the full field and is cut at the same boundary, so
-# it runs cleanly to the edge.
-draw_field <- function(xs, ys, z, inside = NULL) {
-  shown <- pmin(pmax(z, -1.2), 1.2)
-  if (!is.null(inside)) shown[!inside] <- NA
-  breaks <- seq(-1.2, 1.2, length.out = 49L)
-  graphics::image(
-    xs, ys, shown,
-    breaks = breaks, col = field_colours(utils::head(breaks, -1L) + 0.025),
-    add = TRUE, useRaster = TRUE
-  )
-  for (cl in grDevices::contourLines(xs, ys, z, levels = 0)) {
-    keep <- is.null(inside) | in_simplex(cbind(cl$x, cl$y))
-    graphics::lines(ifelse(keep, cl$x, NA), cl$y, lwd = 1.5, col = INK)
-  }
-}
-
-# Barycentric coordinates of plotted points, inverting `ternary_xy()`:
-# x = b1 / 2 + b3 and y = b1 sqrt(3) / 2.
-ternary_bary <- function(xy) {
-  b1 <- xy[, 2L] * 2 / sqrt(3)
-  b3 <- xy[, 1L] - b1 / 2
-  cbind(b1, 1 - b1 - b3, b3)
-}
-
-in_simplex <- function(xy) {
-  b <- ternary_bary(xy)
-  b[, 1L] >= 0 & b[, 2L] >= 0 & b[, 3L] >= 0
-}
-
-# G over a rectangle covering the simplex: a polynomial in the barycentric
-# coordinates, so it is evaluated outside the simplex too and only drawn
-# inside.
-simplex_field <- function(lattice, ratio, n = 300L) {
-  usr <- graphics::par("usr")
-  xs <- seq(usr[1L], usr[2L], length.out = n)
-  ys <- seq(usr[3L], usr[4L], length.out = n)
-  grid <- as.matrix(expand.grid(x = xs, y = ys))
-  b <- ternary_bary(grid)
-  y <- unrows(lattice$outcomes)
-  basis <- exp(as.numeric(lattice$log_choose)) *
-    t(vapply(seq_len(nrow(y)), function(k) {
-      b[, 1L]^y[k, 1L] * b[, 2L]^y[k, 2L] * b[, 3L]^y[k, 3L]
-    }, numeric(nrow(b))))
-  g <- as.numeric(crossprod(basis, as.numeric(ratio)))
-  z <- rep(-99, length(g))
-  z[g > 0] <- log10(g[g > 0])
-  draw_field(xs, ys, matrix(z, n, n), matrix(in_simplex(grid), n, n))
-}
-
-
-# --- Planar drawing --------------------------------------------------------------
-
-# The plot region is shrunk to the extent's aspect ratio, so the axes are
-# equally scaled and the field, computed over the extent, fills the frame.
-# Returns the `par()` to restore once the plot is drawn.
-plane_frame <- function(extent) {
-  x <- as.numeric(extent$x)
-  y <- as.numeric(extent$y)
-  graphics::plot.new()
-  pin <- graphics::par("pin")
-  plt <- graphics::par("plt")
-  ratio <- diff(y) / diff(x)
-  if (pin[2L] / pin[1L] > ratio) {
-    h <- (plt[4L] - plt[3L]) * (pin[1L] * ratio / pin[2L])
-    mid <- mean(plt[3:4])
-    new <- c(plt[1:2], mid - h / 2, mid + h / 2)
-  } else {
-    w <- (plt[2L] - plt[1L]) * (pin[2L] / ratio / pin[1L])
-    mid <- mean(plt[1:2])
-    new <- c(mid - w / 2, mid + w / 2, plt[3:4])
-  }
-  op <- graphics::par(plt = new)
-  graphics::plot.window(x, y, xaxs = "i", yaxs = "i")
-  graphics::axis(1)
-  graphics::axis(2, las = 1)
-  graphics::box()
-  graphics::title(xlab = quote(theta[1]), ylab = quote(theta[2]))
-  op
-}
-
-plane_field <- function(field, z) {
-  xs <- field$x0 + (seq_len(field$nx) - 1L) * field$dx
-  ys <- field$y0 + (seq_len(field$ny) - 1L) * field$dy
-  draw_field(xs, ys, matrix(as.numeric(z), field$nx, field$ny))
-}
-
-# A polyhedron conv(V) + cone(R) + span(L), drawn as the hull of its vertices
-# pushed far along every ray and line; the plot region clips it.
-draw_parts_plane <- function(seeds, extent, fill, border = PART_EDGE) {
-  far <- 10 * max(diff(as.numeric(extent$x)), diff(as.numeric(extent$y)))
-  hulls <- lapply(seeds, function(s) {
-    v <- unrows(s$v)
-    dirs <- rbind(
-      if (length(s$r)) unrows(s$r),
-      if (length(s$l)) rbind(unrows(s$l), -unrows(s$l))
-    )
-    pts <- v
-    if (!is.null(dirs)) {
-      dirs <- dirs / sqrt(rowSums(dirs^2))
-      pts <- rbind(pts, do.call(rbind, lapply(seq_len(nrow(dirs)), function(i) {
-        sweep(v, 2L, far * dirs[i, ], "+")
-      })))
-    }
-    h <- grDevices::chull(pts)
-    rows(pts[h, , drop = FALSE])
-  })
-  if (fill) draw_polys(hulls, identity_xy, col = PART_FILL, border = NA)
-  draw_polys(hulls, identity_xy, border = border, lty = 2, lwd = 1)
+  vapply(x@snapshots, function(s) as.integer(s$step), integer(1L))
 }

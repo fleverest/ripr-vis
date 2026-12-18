@@ -1,192 +1,133 @@
-skip_if_not_installed("ripr")
-
-test_that("a simplex problem carries its parts and the alternative", {
-  f <- simplex_fixture()
-  p <- riprvis_payload(vis_problem(f$null, alternative = f$Q))
-  expect_s3_class(p, "riprvis_payload")
-  expect_identical(p$kind, "problem_simplex")
-  expect_length(p$seeds, 2L)
-  expect_true(all(lengths(p$seeds) == 3L))
-  expect_equal(unlist(p$marks$q), f$q)
-  expect_equal(as.numeric(p$marks$weights), 1)
-  expect_identical(as.character(p$labels$parts), c("part 1", "part 2"))
+test_that("a fit payload carries one field per step, shaped like its grid", {
+  skip_if_not_installed("ripr")
+  for (p in list(line_fit(), plane_fit(), ternary_fit())) {
+    expect_s3_class(p, "riprvis_payload")
+    expect_equal(p$kind, "fit")
+    size <- length(p$grid$x) * max(1L, length(p$grid$y))
+    expect_length(p$steps, 3L)
+    for (s in p$steps) {
+      expect_length(s$z, size)
+      expect_equal(length(s$atoms), length(s$weights))
+      expect_equal(sum(s$weights), 1, tolerance = 1e-8)
+    }
+    expect_gt(p$limit, 0)
+    expect_equal(p$trace$step, 0:2, ignore_attr = TRUE)
+  }
+  expect_null(line_fit()$grid$y)
+  expect_length(line_fit()$zrange, 2L)
 })
 
-test_that("a state or fit supplies its own null and alternative", {
-  f <- simplex_fixture()
-  from_state <- riprvis_payload(vis_problem(f$state))
-  expect_identical(from_state, riprvis_payload(vis_problem(f$fit)))
-  expect_equal(unlist(from_state$marks$q), f$q)
-  # Without an alternative there is simply nothing to mark.
-  bare <- riprvis_payload(vis_problem(f$null))
-  expect_length(bare$marks$q, 0L)
-})
-
-test_that("part labels must match the parts", {
-  f <- simplex_fixture()
-  p <- riprvis_payload(vis_problem(f$null, part_labels = c("a", "b")))
-  expect_identical(as.character(p$labels$parts), c("a", "b"))
-  expect_error(vis_problem(f$null, part_labels = "a"), "one entry per part")
-})
-
-test_that("only drawable families are accepted", {
-  fam <- ripr::multinomial_family(n_trials = 3L, k = 4L)
-  null <- ripr::null_model(fam, ripr::simplex_region(vertices = diag(4)))
-  expect_error(vis_problem(null), "three-category multinomial")
-})
-
-test_that("each simplex fit step crosses as the ratio Q/P over the lattice", {
-  f <- simplex_fixture()
-  p <- riprvis_payload(vis_fit(f$state))
-  expect_identical(p$kind, "fit_simplex")
-  snaps <- f$state@snapshots
-  expect_length(p$fit$ratio, length(snaps))
-  y <- ripr::enumerate_space(f$family@sample_space)
-  expect_length(p$lattice$outcomes, nrow(y))
-  last <- snaps[[length(snaps)]]$mixing
-  direct <- exp(ripr::log_density(f$Q, y) -
-                  ripr::log_density(f$family(last), y))
-  expect_equal(as.numeric(p$fit$ratio[[length(snaps)]]), direct,
-               tolerance = 1e-6)
-})
-
-test_that("fit diagnostics line up with the trace rows of the snapshots", {
-  f <- simplex_fixture()
-  p <- riprvis_payload(vis_fit(f$state))
-  rows <- match(
-    vapply(f$state@snapshots, function(s) s$step, 0L),
-    f$state@trace$step
+test_that("the field is 1 at the atoms of a converged fit", {
+  skip_if_not_installed("ripr")
+  f <- line_fixture()
+  P <- f$fam(f$state@mixing)
+  z <- log10_expectation(
+    f$fam,
+    likelihood_ratio_of(f$Q, P),
+    f$state@mixing@atoms
   )
-  expect_equal(as.numeric(p$fit$kl), f$state@trace$kl[rows])
-  expect_equal(as.numeric(p$fit$gap), f$state@trace$gap_after[rows])
-  expect_identical(as.character(p$fit$phase), f$state@trace$phase[rows])
-  # An em row records no gap, which must cross as null, not the string "NA".
-  expect_true(anyNA(p$fit$gap))
-  expect_false(grepl("\"NA\"", vis_fit(f$state)$x$data, fixed = TRUE))
-})
-
-test_that("a finished fit draws as the state it came from", {
-  f <- simplex_fixture()
-  expect_identical(
-    riprvis_payload(vis_fit(f$fit)),
-    riprvis_payload(vis_fit(f$state))
+  expect_equal(z, c(0, 0), tolerance = 1e-5)
+  # And the payload's field agrees with ripr on its grid.
+  p <- line_fit()
+  last <- p$steps[[3L]]
+  direct <- ripr::expectation_at(
+    f$fam,
+    likelihood_ratio_of(f$Q, P),
+    matrix(p$grid$x[c(5L, 20L)], ncol = 1L)
   )
-})
-
-test_that("a fit without snapshots is refused with the remedy", {
-  f <- simplex_fixture()
-  state <- ripr::ripr_init(f$Q, f$null)
-  expect_error(vis_fit(state), "snapshot = \"all\"", fixed = TRUE)
-})
-
-test_that("a planar fit crosses as a grid of log10 G per step", {
-  f <- plane_fixture()
-  p <- riprvis_payload(vis_fit(f$state, nx = 40L))
-  expect_identical(p$kind, "fit2d")
-  expect_identical(p$fit$field$nx, 40L)
-  n <- p$fit$field$nx * p$fit$field$ny
-  expect_true(all(lengths(p$fit$z) == n))
-  z <- unlist(p$fit$z)
-  expect_true(all(is.finite(z) & z >= -6 & z <= 6))
-  expect_length(p$seeds, 4L)
-  expect_true(all(vapply(p$seeds, function(s) length(s$r), 1L) == 1L))
-})
-
-test_that("a certification crosses as cells, nodes and per-cell traces", {
-  f <- simplex_fixture()
-  p <- riprvis_payload(vis_certify(f$nodes, alternative = f$Q))
-  expect_identical(p$kind, "certify_simplex")
-  n_cells <- length(unique(f$nodes$cell))
-  expect_length(p$cells, n_cells)
-  expect_length(p$upper, n_cells)
-  expect_length(p$lower, n_cells)
-  expect_length(p$nodes$id, nrow(f$nodes))
-  expect_length(p$labels$cells, n_cells)
-  expect_equal(p$certificate$sup_ub, attr(f$nodes, "certificate")@sup_ub)
-  expect_error(vis_certify(data.frame()), "certify_trace")
-})
-
-test_that("a planar certification carries the field and the DC quantities", {
-  skip_if_not(
-    "curvature_bound" %in% getNamespaceExports("ripr"),
-    "needs ripr's difference-of-convex enclosure"
-  )
-  f <- plane_certify_fixture()
-  p <- riprvis_payload(vis_certify(f$nodes, nx = 30L))
-  expect_identical(p$kind, "certify2d")
-  # The alternative comes from the certified ratio's numerator.
-  expect_length(p$marks$q, 2L)
-  expect_identical(p$field$nx, 30L)
-  expect_length(p$field$z, p$field$nx * p$field$ny)
-  expect_length(p$dc$best, nrow(f$nodes))
-  expect_length(p$dc$best_theta, nrow(f$nodes))
-  # Each node's best vertex value is a lower bound it certifies, so it never
-  # exceeds the node's upper bound, and the slack is under Jung's guarantee.
-  slack <- log(as.numeric(f$nodes$upper)) - as.numeric(p$dc$best)
-  expect_true(all(slack >= -1e-9))
-  expect_true(all(slack <= as.numeric(p$dc$diam2) * 2 / (4 * 3) + 1e-9))
   expect_equal(
-    exp(max(as.numeric(p$dc$best))),
-    attr(f$nodes, "certificate")@sup_lb
+    10^last$z[c(5L, 20L)],
+    direct,
+    tolerance = 1e-5,
+    ignore_attr = TRUE
   )
 })
 
-test_that("compare counts oracle steps and groups runs", {
-  f <- simplex_fixture()
-  p <- riprvis_payload(vis_compare(list(a = f$state, b = f$fit)))
-  expect_identical(p$kind, "compare")
-  expect_identical(vapply(p$runs, `[[`, "", "label"), c("a", "b"))
-  phase <- f$state@trace$phase
-  expect_equal(as.integer(p$runs[[1]]$step), cumsum(phase %in% c("fw", "lb")))
-  expect_true(p$has_time)
-  # A lone run, and a bare trace, need no list.
-  expect_length(riprvis_payload(vis_compare(f$state))$runs, 1L)
-  expect_length(riprvis_payload(vis_compare(f$state@trace))$runs, 1L)
-
-  runs <- rep(list(f$state), 6L)
-  g <- riprvis_payload(vis_compare(
-    runs,
-    colour_by = rep(c("x", "y"), 3L),
-    dash_by = rep(c("u", "v", "w"), each = 2L)
-  ))
-  expect_identical(as.character(g$legend$colour), c("x", "y"))
-  expect_identical(vapply(g$runs, `[[`, 1L, "dash"), rep(1:3, each = 2L))
-  expect_warning(vis_compare(runs), "at most five")
-  expect_error(vis_compare(runs, labels = "a"), "one entry per run")
-  expect_error(vis_compare(list(1)), "ripr state")
+test_that("sfw steps carry their slides, row for row", {
+  skip_if_not_installed("ripr")
+  p <- plane_fit()
+  expect_length(p$steps[[1L]]$slides, 0L)
+  slides <- p$steps[[2L]]$slides
+  expect_gt(length(slides), 0L)
+  for (sl in slides) {
+    expect_equal(length(sl$from), length(sl$to))
+    expect_equal(length(sl$from), length(sl$weights_from))
+    expect_equal(length(sl$to), length(sl$weights_to))
+  }
+  added <- unlist(lapply(p$steps, function(s) lapply(s$slides, `[[`, "new")))
+  expect_true(length(added) > 0L)
 })
 
-test_that("compare counts sweeps when a run takes no oracle step", {
-  f <- simplex_fixture()
-  trace <- f$state@trace
-  em_only <- trace[trace$phase %in% c("init", "em"), ]
-  p <- riprvis_payload(vis_compare(em_only))
-  expect_equal(as.integer(p$runs[[1]]$step), seq_len(nrow(em_only)) - 1L)
-  # With an oracle step present the EM rows share the step they refine.
-  q <- riprvis_payload(vis_compare(trace))
-  expect_equal(as.integer(q$runs[[1]]$step), cumsum(trace$phase %in% c("fw", "lb")))
-})
-
-test_that("compare carries named dash patterns in level order", {
-  f <- simplex_fixture()
-  runs <- rep(list(f$state), 3L)
-  rule <- c("line search", "fully corrective", "line search")
-  p <- riprvis_payload(vis_compare(
-    runs,
-    dash_by = rule,
-    dashes = c("fully corrective" = "solid", "line search" = "dashed", "EM" = "dotted")
-  ))
-  expect_identical(as.character(p$legend$dash), c("line search", "fully corrective"))
-  expect_identical(as.character(p$legend$dashes), c("dashed", "solid"))
-  q <- riprvis_payload(vis_compare(runs, dash_by = rule, dashes = c("dotted", "dash-dot")))
-  expect_identical(as.character(q$legend$dashes), c("dotted", "dash-dot"))
-  expect_null(riprvis_payload(vis_compare(runs, dash_by = rule))$legend$dashes)
-
-  expect_error(vis_compare(runs, dashes = "solid"), "needs `dash_by`")
-  expect_error(vis_compare(runs, dash_by = rule, dashes = "solid"), "one pattern per")
+test_that("`steps` picks snapshots by their step number", {
+  skip_if_not_installed("ripr")
+  p <- riprvis_payload(line_fixture()$state, steps = c(0, 2), n = 11L)
+  expect_equal(vapply(p$steps, `[[`, 1L, "step"), c(0L, 2L))
   expect_error(
-    vis_compare(runs, dash_by = rule, dashes = c("line search" = "solid")),
-    "fully corrective"
+    riprvis_payload(line_fixture()$state, steps = 7),
+    "no snapshot at step 7"
   )
-  expect_error(vis_compare(runs, dash_by = rule, dashes = c("solid", "wavy")), "wavy")
+})
+
+test_that("non-finite expectations survive as sentinels and missing values", {
+  skip_if_not_installed("ripr")
+  fam <- ripr::gamma_family(shape = 3)
+  x <- likelihood_ratio_of(fam(0.4), fam(3.5))
+  # E_theta[Q / P] diverges once theta <= 3.1; below zero is off the family.
+  z <- log10_expectation(fam, x, rbind(2, 3.3, -1))
+  expect_equal(z[[1L]], Z_INF)
+  expect_true(is.finite(z[[2L]]) && z[[2L]] < Z_INF)
+  expect_true(is.na(z[[3L]]))
+
+  null <- ripr::null_model(fam, ripr::polytope_region(vertices = rbind(2.5, 4)))
+  state <- ripr::ripr_init(
+    fam(0.4),
+    null,
+    engine = ripr::gl_engine(20L),
+    control = snap()
+  )
+  p <- riprvis_payload(state, n = 21L, xlim = c(-0.5, 4.5))
+  z <- p$steps[[1L]]$z
+  expect_true(any(is.na(z)))
+  expect_true(any(z >= Z_INF, na.rm = TRUE))
+  expect_no_error(draws(plot_fit(p)))
+  expect_match(payload_json(p), "null", fixed = TRUE)
+  expect_false(grepl("Inf|NaN|\"NA\"", payload_json(p)))
+})
+
+test_that("a bound payload tracks the tree, the window and the best point", {
+  skip_if_not_installed("ripr")
+  for (p in list(line_bound(), plane_bound(), ternary_bound())) {
+    expect_equal(p$kind, "bound")
+    expect_length(p$upper, p$t_max + 1L)
+    expect_length(p$lower, p$t_max + 1L)
+    expect_true(all(diff(p$upper) <= 1e-12))
+    expect_true(all(p$upper >= p$lower - 1e-9))
+    expect_equal(p$upper[[p$t_max + 1L]], p$summary$sup_ub, tolerance = 1e-8)
+    expect_length(p$best$theta, p$t_max + 1L)
+    expect_true(all(diff(p$best$value) >= -1e-12))
+    expect_length(p$z, length(p$grid$x) * max(1L, length(p$grid$y)))
+    # The roots stand at iteration 0; nothing is split away at the end.
+    start <- nodes_at(p$nodes, 0L)
+    expect_true(all(p$nodes$born[start$live] == 0L))
+    end <- nodes_at(p$nodes, p$t_max)
+    expect_false(any(p$nodes$fate[c(end$live, end$pruned)] == "split"))
+  }
+})
+
+test_that("payloads print and are told apart by kind", {
+  skip_if_not_installed("ripr")
+  expect_output(print(line_fit()), "fit on the line \\(poisson\\)")
+  expect_output(print(plane_bound()), "bound on the plane")
+  expect_error(plot_bound(line_fit()), "fit payload, not a bound")
+  expect_error(vis_fit(plane_bound()), "bound payload, not a fit")
+  expect_error(riprvis_payload(1), "not something riprvis draws")
+})
+
+test_that("a comparison takes states, fits and traces", {
+  skip_if_not_installed("ripr")
+  s <- line_fixture()$state
+  p <- compare_payload(list(a = s, b = s@trace))
+  expect_equal(vapply(p$runs, `[[`, "", "label"), c("a", "b"))
+  expect_equal(p$runs[[1L]]$step, 0:2, ignore_attr = TRUE)
+  expect_error(compare_payload(list(1)), "ripr state")
 })

@@ -4,14 +4,17 @@
 \alias{vis}
 \alias{vis_problem}
 \alias{vis_fit}
-\alias{vis_certify}
+\alias{vis_bound}
 \alias{vis_compare}
-\title{Draw a RIPr problem, fit, certification or comparison}
+\title{Draw a RIPr problem, fit, bound or comparison}
 \usage{
 vis_problem(
   x,
   alternative = NULL,
-  title = "ripr",
+  frame = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  title = "",
   part_labels = NULL,
   width = NULL,
   height = NULL,
@@ -20,112 +23,118 @@ vis_problem(
 
 vis_fit(
   x,
-  title = "ripr",
+  steps = NULL,
+  n = NULL,
+  limit = NULL,
+  engine = NULL,
+  frame = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  title = "",
   part_labels = NULL,
-  nx = 112L,
   width = NULL,
   height = NULL,
   elementId = NULL
 )
 
-vis_certify(
+vis_bound(
   x,
-  alternative = NULL,
-  title = "ripr",
+  n = NULL,
+  limit = NULL,
+  engine = NULL,
+  frame = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  title = "",
   part_labels = NULL,
-  nx = 112L,
   width = NULL,
   height = NULL,
   elementId = NULL
 )
 
-vis_compare(
-  runs,
-  labels = NULL,
-  colour_by = NULL,
-  dash_by = NULL,
-  dashes = NULL,
-  width = NULL,
-  height = NULL,
-  elementId = NULL
-)
+vis_compare(runs, labels = NULL, width = NULL, height = NULL, elementId = NULL)
 }
 \arguments{
 \item{x}{For \code{vis_problem()}, a \code{ripr::null_model()}, or a ripr state or
-fit (whose null and alternative are used). For \code{vis_fit()}, a ripr state
-or \code{ripr::ripr_finish()} result. For \code{vis_certify()}, the result of
-\code{ripr::certify_trace()}. Or, for each, a payload of the matching kind.}
+fit. For \code{vis_fit()}, a ripr state or fit. For \code{vis_bound()}, the result
+of \code{ripr::bound_sup_trace()}. Or, for each, a payload of that kind.}
 
-\item{alternative}{The alternative \eqn{Q}, whose atoms are marked. Taken
-from \code{x} where it carries one, including the numerator of a certified
-likelihood ratio.}
+\item{alternative}{The alternative \eqn{Q}, whose atoms are marked; taken
+from \code{x} where it carries one.}
 
-\item{title}{Short name for the example, used to namespace SVG defs when
-several widgets share a page.}
+\item{frame}{A payload (or its \code{frame}) whose frame to reuse.}
 
-\item{part_labels}{Labels for the null's parts, e.g. the inequality each
-represents. Defaults to "part 1", "part 2", ...}
+\item{xlim, ylim}{Axis ranges, overriding the automatic frame.}
+
+\item{title}{Short title, prefixed to panel labels.}
+
+\item{part_labels}{Labels for the null's parts; defaults to "part 1", ...}
 
 \item{width, height, elementId}{Passed to \code{\link[htmlwidgets:createWidget]{htmlwidgets::createWidget()}}.}
 
-\item{nx}{Grid columns for a planar fit's or certification's field.}
+\item{steps}{Which steps to include, as numbered in the fit's trace;
+defaults to every snapshot. The field is computed once per step.}
+
+\item{n}{Grid columns for the field. Defaults to 241 on the line, 41 on
+the plane and 61 on the simplex; each point is one \code{ripr::expectation_at()}.}
+
+\item{limit}{The colour key's reach as a ratio: \code{limit = 10} spans 1/10 to
+10. Defaults to a round value covering the field over the null, at most
+10.}
+
+\item{engine}{Passed to \code{ripr::expectation_at()}; \code{NULL} for the family's
+default.}
 
 \item{runs}{A ripr state or fit, or a (named) list of them, or a payload.}
 
 \item{labels}{Labels for the runs; defaults to \code{names(runs)}.}
-
-\item{colour_by, dash_by}{Optional groupings of the runs, one entry each:
-runs sharing a level share a colour (at most five) or dash pattern.
-Dash levels take, in order, a dotted, a dashed, a solid and a dash-dot
-line, so put the level the eye should rest on third.}
-
-\item{dashes}{Optional line pattern per dash level, each \code{"dotted"},
-\code{"dashed"}, \code{"solid"} or \code{"dash-dot"}: one per level in level order, or
-named by level, in which case names for levels not present are ignored.
-Needs \code{dash_by}.}
 }
 \value{
 An htmlwidget.
 }
 \description{
-Interactive views of the objects \pkg{ripr} produces, as htmlwidgets. Each
-verb accepts the ripr object directly, or a saved payload (see
-\code{\link[=riprvis_payload]{riprvis_payload()}}), which draws without ripr installed. The family picks
-the geometry: a three-category multinomial is drawn on the ternary simplex,
-a two-dimensional Gaussian on the plane. \code{\link[=plot_problem]{plot_problem()}} and friends draw
-the same views as static plots.
+Interactive views of what \pkg{ripr} computes, as self-contained
+htmlwidgets. Each verb takes the ripr object, or a saved payload (see
+\code{\link[=riprvis_payload]{riprvis_payload()}}), which draws without ripr installed. \code{\link[=plot_problem]{plot_problem()}}
+and friends draw the same views as static plots.
 }
 \details{
+The view follows the parameter space, not the family: a one-parameter
+problem is drawn on the line, a two-parameter one on the plane, and the
+three-category multinomial in its \code{probabilities} chart on the ternary
+simplex. The frame covers every vertex of the null's parts, the
+alternative's atoms and the fitted atoms; unbounded parts are clipped to it.
+The fit and the bound of a problem with a bounded null get the same frame;
+pass one view's payload as the other's \code{frame} to force it.
 \itemize{
-\item \code{vis_problem()}: the null's parts and the alternative's support.
-\item \code{vis_fit()}: the fit step by step: the field
-\eqn{G(\theta) = E_\theta[Q/P_i]}, the mixture's atoms, and the KL and
-gap traces. The fit must have been run with
-\code{ripr::ripr_control(snapshot = "all")} (or \code{"step"}).
-\item \code{vis_certify()}: the branch and bound of \code{ripr::certify_trace()}, cell by
-cell, with its enclosure window and search tree. On the plane it also
-draws the field \eqn{G(\theta) = E_\theta[X]} under the cells and, for a
-family with a difference-of-convex bound (\code{ripr::curvature_bound()}),
-each node's slack against its squared diameter, the quantity that bound
-controls.
-\item \code{vis_compare()}: KL and gap traces of several runs against step or time.
+\item \code{vis_problem()}: the null's parts and the alternative's atoms.
+\item \code{vis_fit()}: the fit step by step: \eqn{g(\theta) = E_\theta[Q / P]} for
+the current mixture \eqn{P} in a diverging palette about 1, the level
+\eqn{g = 1}, the mixture's atoms, the oracle's point, the slides of
+sliding Frank--Wolfe steps, and the KL and gap traces. The fit must have
+been run with \code{ripr::ripr_control(snapshot = "all")}.
+\item \code{vis_bound()}: the branch and bound of \code{ripr::bound_sup_trace()} by
+iteration: the partition coloured by upper bound, pruned cells, the best
+value found, and the closing window.
+\item \code{vis_compare()}: KL and gap traces of several runs.
 }
 }
 \examples{
 \dontshow{if (requireNamespace("ripr", quietly = TRUE)) withAutoprint(\{ # examplesIf}
-family <- ripr::multinomial_family(n_trials = 10L, k = 3L)
+fam <- ripr::multinomial_family(n_trials = 10L, k = 3L)
 part <- function(j) {
-  v <- diag(3)
+  v <- diag(nrow = 3L)
   v[1L, ] <- replace(numeric(3), c(1L, j), 0.5)
   ripr::simplex_region(vertices = v)
 }
-null <- ripr::null_model(family, part(2) | part(3))
+null <- ripr::null_model(fam, list(part(2L), part(3L)))
 state <- ripr::ripr_init(
-  family(c(0.4, 0.34, 0.26)), null,
+  fam(c(0.4, 0.34, 0.26)),
+  null,
   control = ripr::ripr_control(snapshot = "all")
 ) |>
-  ripr::fw_step(times = 5L, record_gap = TRUE)
+  ripr::sfw_step(times = 2L, record_gap = TRUE)
 vis_problem(state)
-vis_fit(state)
+vis_fit(state, n = 31L)
 \dontshow{\}) # examplesIf}
 }

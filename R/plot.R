@@ -406,7 +406,7 @@ plot_bound <- function(
           p$limit,
           Filter(Negate(is.null), marks),
           infinite,
-          title = if (line || fill == "field") FIELD_EXPR else BOUND_EXPR
+          title = if (!line && fill == "field") FIELD_EXPR else BOUND_EXPR
         )
       }
     },

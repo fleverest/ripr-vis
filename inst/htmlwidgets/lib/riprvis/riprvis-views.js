@@ -287,7 +287,7 @@
     var n = kind === "fit" ? steps.length : kind === "bound" ? p.t_max + 1 : 1;
     var state = { i: n - 1, slides: true, field: false };
     var P, readout, label, slider, playBtn, moveMarkers = [], keyTitle = function () {};
-    var boundKey = function () { keyTitle(kind === "bound" && g !== "line" && !state.field); };
+    var boundKey = function () { keyTitle(kind === "bound" && (g === "line" || !state.field)); };
 
     function stop() {
       playing = false;

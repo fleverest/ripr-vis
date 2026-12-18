@@ -560,6 +560,15 @@
         var tails = arr(N.tail);
         var cell = function (k, stroke, width) {
           var z = zu(k), fill = z !== null && z >= C.Z_INF ? P.hatch : R.fieldCSS(z, p.limit, 0);
+          // A cell with no area (a null that is a line in the plane): a thick
+          // line in its bound's colour on an ink casing, dotted for a tail.
+          var ends = pts(verts[k]);
+          if (ends.length === 2 && !state.field) {
+            var a = P.xy(ends[0]), b = P.xy(ends[1]), wide = stroke === C.INK ? 5 : 3;
+            svg("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: C.INK, "stroke-width": wide + 3, "stroke-dasharray": tails[k] ? "2 3" : null }, P.cells);
+            svg("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: R.fieldCSS(z === null ? null : Math.min(z, C.Z_INF - 1), p.limit, 0), "stroke-width": wide }, P.cells);
+            return;
+          }
           var dotted = tails[k] ? { stroke: C.INK, "stroke-width": 1.8, "stroke-dasharray": "0.1 4", "stroke-linecap": "round" } : { stroke: stroke, "stroke-width": width };
           dotted.d = poly(k); dotted.fill = state.field ? "none" : fill;
           svg("path", dotted, P.cells);

@@ -517,6 +517,31 @@ bound_panel <- function(p, t, fill = "upper") {
     here <- intersect(c(state$pruned, state$live), tail)
     polys(here, col = field_colours(zu[here], p$limit), border = NA)
     polys(here, border = INK, lwd = 1.6, lty = 3)
+    # A cell with no area (a null that is a line in the plane) is a thick
+    # line in its bound's colour on an ink casing, dotted for a tail piece.
+    flat <- which(lengths(N$vertices) <= 2L)
+    for (i in intersect(c(state$pruned, state$live), flat)) {
+      xy <- to_xy(unrows(N$vertices[[i]]), p$geometry)
+      if (nrow(xy) < 2L) {
+        next
+      }
+      wide <- if (i %in% state$live) 4 else 2.4
+      for (pass in list(
+        list(col = INK, lwd = wide + 2.4, lty = if (i %in% tail) 3 else 1),
+        list(col = field_colours(min(zu[[i]], Z_INF - 1), p$limit), lwd = wide)
+      )) {
+        graphics::segments(
+          xy[1L, 1L],
+          xy[1L, 2L],
+          xy[2L, 1L],
+          xy[2L, 2L],
+          col = pass$col,
+          lwd = pass$lwd,
+          lty = pass$lty %||% 1,
+          lend = 1
+        )
+      }
+    }
     # A cell with an infinite bound is hatched, one polygon at a time.
     shown <- c(state$pruned, state$live)
     for (i in shown[zu[shown] >= Z_INF]) {

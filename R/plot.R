@@ -18,7 +18,9 @@
 #' * `plot_bound()`: the branch-and-bound partition at each iteration: every
 #'   cell coloured by its upper bound on the same palette, live cells edged
 #'   in ink and pruned ones in grey, the best value found marked, and the
-#'   closing window between the bound and the value attained.
+#'   closing window between the bound and the value attained. An unbounded
+#'   piece of an unbounded null, under the blend bound, is outlined in dashes
+#'   and runs off the frame.
 #' * `plot_compare()`: KL and gap traces of several runs.
 #'
 #' On a one-parameter problem the panels plot \eqn{g(\theta)} as a curve on a
@@ -468,6 +470,12 @@ bound_panel <- function(p, t, fill = "upper") {
         rbind(to_xy(unrows(v), p$geometry), c(NA, NA))
       })
     )
+    # An unbounded piece's outline runs far past the frame: clip to it.
+    if (p$geometry == "plane") {
+      fr <- c(as.numeric(p$frame$x), as.numeric(p$frame$y))
+      graphics::clip(fr[[1L]], fr[[2L]], fr[[3L]], fr[[4L]])
+      on.exit(do.call(graphics::clip, as.list(graphics::par("usr"))))
+    }
     graphics::polygon(xy, ...)
   }
   if (fill == "field") {
@@ -494,6 +502,10 @@ bound_panel <- function(p, t, fill = "upper") {
       border = INK,
       lwd = 0.6
     )
+    # An unbounded piece, under the blend bound, is outlined in dashes.
+    tail <- which(as.logical(N$tail %||% FALSE))
+    polys(intersect(state$pruned, tail), border = PRUNED_EDGE, lwd = 1, lty = 2)
+    polys(intersect(state$live, tail), border = INK, lwd = 1.2, lty = 2)
     # A cell with an infinite bound is hatched, one polygon at a time.
     shown <- c(state$pruned, state$live)
     for (i in shown[zu[shown] >= Z_INF]) {

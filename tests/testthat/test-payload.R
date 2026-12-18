@@ -149,3 +149,36 @@ test_that("a line payload records where its coordinate ends", {
   expect_length(line_fit()$space, 2L)
   expect_null(plane_fit()$space)
 })
+
+
+test_that("an unbounded piece is outlined past the frame, in hull order", {
+  frame <- list(x = c(0, 2), y = c(0, 1))
+  V <- rbind(c(1, 1))
+  rays <- rbind(c(0, 1), c(1, 1) / sqrt(2))
+  out <- shown_vertices(V, rays, frame)
+  expect_equal(nrow(out), 4L)
+  expect_true(any(out[, 2L] > 50))
+  # A bounded node keeps its vertices.
+  expect_identical(shown_vertices(V, NULL, frame), V)
+  # On the line the far end is one more point.
+  line <- shown_vertices(rbind(0.8), rbind(1), list(x = c(0, 2), y = NULL))
+  expect_equal(range(line), c(0.8, 80.8))
+})
+
+test_that("a bound over an unbounded null carries its tail pieces", {
+  skip_if_not_installed("ripr")
+  fam <- ripr::gamma_family(shape = 3)
+  null <- ripr::null_model(fam, ripr::h_region(a = matrix(-1), b = -0.8))
+  x <- ripr::likelihood(fam(0.4)) / ripr::likelihood(fam(0.8))
+  nodes <- tryCatch(
+    ripr::bound_sup_trace(x, null, tol = 1e-6),
+    error = function(e) testthat::skip(conditionMessage(e))
+  )
+  skip_if(is.null(nodes$rays), "this ripr has no tail bound")
+  p <- riprvis_payload(nodes)
+  expect_true(any(p$nodes$tail))
+  expect_length(p$nodes$tail, length(p$nodes$upper))
+  far <- vapply(p$nodes$vertices, function(v) max(unlist(v)), numeric(1L))
+  expect_true(all(far[p$nodes$tail] > 10 * max(p$frame$x)))
+  expect_no_error(draws(plot_bound(p)))
+})

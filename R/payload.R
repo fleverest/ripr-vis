@@ -443,10 +443,18 @@ bound_payload <- function(
   Q <- if (has_prop(x, "numerator")) x@numerator
   P <- if (has_prop(x, "denominator")) x@denominator
   support <- marks_of(P)
+  born <- ifelse(is.na(nodes$born), 0L, nodes$born)
+  # An unbounded piece: its vertices plus the cone of its rays.
+  rays <- nodes$rays %||% vector("list", nrow(nodes))
+  tail <- lengths(rays) > 0L
   base <- base_payload(
     null,
     Q,
-    extra = unrows(support$atoms),
+    # With tails, the first cut along each ray is in view.
+    extra = rbind(
+      unrows(support$atoms),
+      if (any(tail)) do.call(rbind, nodes$vertices[born == 0L])
+    ),
     frame = frame,
     xlim = xlim,
     ylim = ylim,
@@ -462,7 +470,6 @@ bound_payload <- function(
   traces <- attr(nodes, "trace")
   incumbents <- attr(nodes, "incumbent_trace")
   cells <- sort(unique(nodes$cell))
-  born <- ifelse(is.na(nodes$born), 0L, nodes$born)
   t_max <- max(c(0L, lengths(traces), born, nodes$retired), na.rm = TRUE)
   root_upper <- vapply(
     cells,
@@ -525,9 +532,18 @@ bound_payload <- function(
           retired = I(as.integer(nodes$retired)),
           fate = I(as.character(nodes$fate)),
           upper = I(as.numeric(nodes$upper)),
+          tail = I(tail),
           # The largest value at each node's own vertices, when evaluated.
           lower = if (!is.null(best)) I(best$node_lower),
-          vertices = lapply(nodes$vertices, rows)
+          vertices = lapply(
+            Map(
+              shown_vertices,
+              nodes$vertices,
+              rays,
+              MoreArgs = list(frame = base$frame)
+            ),
+            rows
+          )
         ),
         t_max = as.integer(t_max),
         # A bound stays valid once found, though a child's can exceed its
@@ -544,6 +560,24 @@ bound_payload <- function(
       )
     )
   )
+}
+
+# A node's outline: a bounded one's vertices; an unbounded one's run out far
+# past the frame along its rays, in hull order on the plane.
+shown_vertices <- function(V, rays, frame) {
+  if (!length(rays)) {
+    return(V)
+  }
+  far <- 40 * max(diff(as.numeric(frame$x)), diff(as.numeric(frame$y %||% 0)))
+  steps <- rbind(0, far * rays, far * colSums(rays))
+  pts <- do.call(
+    rbind,
+    lapply(seq_len(nrow(V)), function(k) sweep(steps, 2L, V[k, ], `+`))
+  )
+  if (ncol(pts) == 2L) {
+    pts <- pts[grDevices::chull(pts), , drop = FALSE]
+  }
+  unname(pts)
 }
 
 # Where the largest vertex value seen by each iteration sits: the bound does

@@ -751,7 +751,8 @@ draw_trace <- function(x, y, at, ylab, log = FALSE, y2 = NULL, labels = NULL) {
   }
   yr <- range(all_y)
   if (diff(yr) <= 0) {
-    yr <- yr * c(0.9, 1.1) + c(-1e-12, 1e-12)
+    # On a log axis the range must stay positive.
+    yr <- if (log) yr * c(0.5, 2) else yr * c(0.9, 1.1) + c(-1e-12, 1e-12)
   }
   graphics::plot.window(range(x), yr, log = if (log) "y" else "")
   xt <- unique(round(pretty(range(x), n = 6L)))

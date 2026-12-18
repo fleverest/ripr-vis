@@ -553,9 +553,11 @@
         var poly = function (k) { return path(pts(verts[k]).map(function (v) { return P.xy(v); })) + "Z"; };
         // Every cell keeps the colour of its upper bound; the edge tells a
         // pruned cell from a live one. Over the field, pruned cells are washed.
+        // An unbounded piece, under the blend bound, is outlined in dashes.
+        var tails = arr(N.tail);
         var cell = function (k, stroke, width) {
           var z = zu(k), fill = z !== null && z >= C.Z_INF ? P.hatch : R.fieldCSS(z, p.limit, 0);
-          svg("path", { d: poly(k), fill: state.field ? "none" : fill, stroke: stroke, "stroke-width": width }, P.cells);
+          svg("path", { d: poly(k), fill: state.field ? "none" : fill, stroke: stroke, "stroke-width": tails[k] ? width + 0.5 : width, "stroke-dasharray": tails[k] ? "5 3" : null }, P.cells);
         };
         var dp = st.pruned.map(poly).join("");
         if (state.field) { if (dp) svg("path", { d: dp, fill: C.PRUNED_FILL, "fill-opacity": 0.8, stroke: C.PRUNED_EDGE, "stroke-width": 0.5 }, P.cells); }

@@ -269,14 +269,15 @@
 
   R.render = function (el, p, opts) {
     opts = opts || {};
-    var kind = p.kind, g = p.geometry, timer = null, raf = null, images = {};
+    var kind = p.kind, g = p.geometry, timer = null, playing = false, raf = null, images = {};
     var steps = kind === "fit" ? arr(p.steps) : [];
     var n = kind === "fit" ? steps.length : kind === "bound" ? p.t_max + 1 : 1;
     var state = { i: n - 1, slides: true, field: false };
     var P, readout, label, slider, playBtn, moveMarkers = [];
 
     function stop() {
-      if (timer) { clearInterval(timer); timer = null; }
+      playing = false;
+      if (timer) { clearTimeout(timer); timer = null; }
       if (raf) { cancelAnimationFrame(raf); raf = null; }
       if (playBtn) playBtn.textContent = "\u25b6";
     }
@@ -332,14 +333,21 @@
       var ctrl = html("div", "rv-ctrl", root);
       playBtn = html("button", "rv-play", ctrl, "\u25b6");
       playBtn.setAttribute("aria-label", "play");
+      // Each step is held for `hold` once drawn, and a fit step is drawn only
+      // when its slides have finished.
+      var hold = kind === "fit" ? 700 : Math.max(45, Math.min(500, 9000 / n));
+      var next = function () {
+        timer = null;
+        if (!playing) return;
+        if (state.i >= n - 1) return stop();
+        go(state.i + 1, true, function () { if (playing) timer = setTimeout(next, hold); });
+      };
       playBtn.addEventListener("click", function () {
-        if (timer) return stop();
+        if (playing) return stop();
         if (state.i >= n - 1) go(0, false);
+        playing = true;
         playBtn.textContent = "\u275a\u275a";
-        timer = setInterval(function () {
-          if (state.i >= n - 1) return stop();
-          go(state.i + 1, true);
-        }, kind === "fit" ? 1100 : Math.max(45, Math.min(500, 9000 / n)));
+        timer = setTimeout(next, hold);
       });
       slider = html("input", "rv-slider", ctrl);
       slider.type = "range"; slider.min = 0; slider.max = n - 1; slider.step = 1; slider.value = state.i;
@@ -358,10 +366,10 @@
       draw(false);
     }
 
-    function go(i, animate) {
+    function go(i, animate, done) {
       state.i = Math.max(0, Math.min(n - 1, i));
       if (slider) slider.value = state.i;
-      draw(animate);
+      draw(animate, done);
     }
 
     function image(key, z) {
@@ -420,7 +428,7 @@
       });
     }
 
-    function drawFit(animate) {
+    function drawFit(animate, done) {
       var s = steps[state.i], ay;
       if (g === "line") ay = drawCurve("s" + state.i, arr(s.z));
       else drawField("s" + state.i, arr(s.z), s.contour);
@@ -433,11 +441,12 @@
         if (o.length && s.gap !== null && s.gap > 1e-8) {
           cross(P.marks, g === "line" ? [P.sx(o[0]), P.sy(Math.min(Math.log10(1 + s.gap), P.yr[1]))] : P.xy(o), 5);
         }
+        if (done) done();
       };
       var sl = arr(s.slides);
       if (!animate || !sl.length || !state.slides) return finish();
       // Play each descent in turn: atoms travel from `from` to `to`.
-      var t0 = null, each = Math.min(700, 1800 / sl.length);
+      var t0 = null, each = 700;
       var frame = function (now) {
         if (t0 === null) t0 = now;
         var u = (now - t0) / each, k = Math.floor(u);
@@ -482,12 +491,12 @@
       }
     }
 
-    function draw(animate) {
+    function draw(animate, done) {
       if (raf) { cancelAnimationFrame(raf); raf = null; }
       [P.field, P.cells, P.curve, P.slides, P.marks].forEach(clear);
       if (kind === "fit") {
         var s = steps[state.i];
-        drawFit(animate);
+        drawFit(animate, done);
         label.textContent = (s.step === 0 ? "start" : "step " + s.step + " (" + s.phase + ")") +
           "  \u00b7  KL " + R.fmt(s.kl, 5) + "  \u00b7  gap " + R.fmt(s.gap, 3) + "  \u00b7  " + arr(s.weights).length + " atoms";
         moveMarkers.forEach(function (f) { f(s.step); });
@@ -497,6 +506,7 @@
         label.textContent = "iteration " + state.i + " of " + p.t_max + "  \u00b7  " + R.fmt(l, 7) + " \u2264 sup \u2264 " + R.fmt(u, 7) +
           "  \u00b7  " + st.live.length + " live, " + st.pruned.length + " pruned  \u00b7  " + arr(p.summary.method).join(", ");
         moveMarkers.forEach(function (f) { f(state.i); });
+        if (done) done();
       }
     }
 

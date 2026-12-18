@@ -238,6 +238,37 @@ problem_legend <- function(p) {
   )
 }
 
+# An arrow of fixed length on paper from `anchor` along each ray, for a tail
+# piece whose anchor is in the frame.
+draw_tail_arrows <- function(p, anchor, rays, inches = 0.22) {
+  if (is.null(anchor) || is.null(rays) || p$geometry != "plane") {
+    return(invisible())
+  }
+  from <- to_xy(matrix(as.numeric(anchor), nrow = 1L), p$geometry)
+  if (!in_frame(from, p$frame, p$geometry)) {
+    return(invisible())
+  }
+  x0 <- graphics::grconvertX(from[[1L]], "user", "inches")
+  y0 <- graphics::grconvertY(from[[2L]], "user", "inches")
+  for (ray in rays) {
+    to <- from + as.numeric(ray)
+    d <- c(
+      graphics::grconvertX(to[[1L]], "user", "inches") - x0,
+      graphics::grconvertY(to[[2L]], "user", "inches") - y0
+    )
+    d <- d / sqrt(sum(d^2)) * inches
+    graphics::arrows(
+      from[[1L]],
+      from[[2L]],
+      graphics::grconvertX(x0 + d[[1L]], "inches", "user"),
+      graphics::grconvertY(y0 + d[[2L]], "inches", "user"),
+      length = 0.06,
+      lwd = 1.6,
+      col = INK
+    )
+  }
+}
+
 # --- The field ----------------------------------------------------------------
 
 # Crosshatch a polygon (or, by its corners, a rectangle) in the hatch colour.

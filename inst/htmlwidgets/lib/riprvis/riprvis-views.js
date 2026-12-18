@@ -158,7 +158,7 @@
     upper: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="3.2"/>', "cell bounds"],
     nullRegion: ['<rect x="3" y="2" width="14" height="10" fill="PF2" stroke="PE2" stroke-width="0.8"/>', "null region"],
     altComponents: ['<path d="M10,2L15,7L10,12L5,7Z" fill="INK" stroke="#fff" stroke-width="0.8"/>', "alternative components"],
-    tailPiece: ['<line x1="2" x2="19" y1="7" y2="7" stroke="INK" stroke-width="2" stroke-dasharray="0.1 4" stroke-linecap="round"/>', "tail piece"],
+    tailPiece: ['<path d="M1,7H16M12,3.5L17,7L12,10.5" fill="none" stroke="INK" stroke-width="1.5"/>', "tail piece, runs on"],
     prunedLine: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="1.6"/>', "pruned cell"]
   };
   function drawLegend(parent, names) {
@@ -589,6 +589,19 @@
         // Tail pieces last, so that a neighbour does not cover their dots.
         st.pruned.concat(st.live).forEach(function (k) { if (tails[k] && !state.field) cell(k, C.INK, 0.7); });
         st.live.forEach(function (k) { if (tails[k] && state.field) cell(k, C.INK, 0.7); });
+        // A tail piece runs on without end: an arrow along each of its rays,
+        // from where the piece starts, when that is in the frame.
+        var anchors = arr(N.anchor), nodeRays = arr(N.rays);
+        st.pruned.concat(st.live).forEach(function (k) {
+          if (!tails[k]) return;
+          var from = arr(anchors[k]);
+          if (from.length < 2 || from[0] < P.xr[0] || from[0] > P.xr[1] || from[1] < P.yr[0] || from[1] > P.yr[1]) return;
+          var q0 = P.xy(from);
+          pts(nodeRays[k]).forEach(function (ray) {
+            var q1 = P.xy([from[0] + ray[0], from[1] + ray[1]]), dx = q1[0] - q0[0], dy = q1[1] - q0[1], len = Math.sqrt(dx * dx + dy * dy) || 1;
+            svg("line", { x1: q0[0], y1: q0[1], x2: q0[0] + dx / len * 30, y2: q0[1] + dy / len * 30, stroke: C.INK, "stroke-width": 1.8, "marker-end": P.arrow }, P.marks);
+          });
+        });
       }
       drawAtoms(P, pts(p.support.atoms), arr(p.support.weights), ay);
       drawAlt(P, p, ay);

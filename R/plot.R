@@ -326,10 +326,7 @@ plot_bound <- function(
       if (!line && any(as.logical(p$nodes$tail %||% FALSE))) {
         list(
           label = "tail piece",
-          segment = TRUE,
-          col = INK,
-          lwd = 1.6,
-          lty = 3
+          arrow = TRUE
         )
       },
       list(label = "best found", pch = 4, col = INK, lwd = 1.6, cex = 1.1),
@@ -558,6 +555,10 @@ bound_panel <- function(p, t, fill = "upper") {
           lwd = 0.6
         )
       }
+    }
+    # A tail piece runs on without end: an arrow along each of its rays.
+    for (i in intersect(c(state$pruned, state$live), tail)) {
+      draw_tail_arrows(p, N$anchor[[i]], N$rays[[i]])
     }
     # A cell with an infinite bound is hatched, one polygon at a time.
     shown <- c(state$pruned, state$live)

@@ -14,10 +14,10 @@
 #'   with the level \eqn{g = 1}, the mixture's atoms (area proportional to
 #'   weight), the oracle's point and, for sliding Frank--Wolfe steps, each
 #'   atom's slide.
-#' * `plot_bound()`: the branch-and-bound partition at each iteration: live
-#'   cells coloured by their upper bound on the same palette, pruned cells
-#'   grey, the best value found marked, and the closing window between the
-#'   bound and the value attained.
+#' * `plot_bound()`: the branch-and-bound partition at each iteration: every
+#'   cell coloured by its upper bound on the same palette, live cells edged
+#'   in ink and pruned ones in grey, the best value found marked, and the
+#'   closing window between the bound and the value attained.
 #' * `plot_compare()`: KL and gap traces of several runs.
 #'
 #' On a one-parameter problem the panels plot \eqn{g(\theta)} as a curve on a
@@ -330,7 +330,7 @@ plot_bound <- function(
         list(
           label = "live cell",
           rect = TRUE,
-          col = FIELD_COLS[[5L]],
+          col = if (fill == "field") NA else FIELD_COLS[[5L]],
           border = INK
         )
       },
@@ -340,7 +340,7 @@ plot_bound <- function(
         list(
           label = "pruned cell",
           rect = TRUE,
-          col = PRUNED_FILL,
+          col = if (fill == "field") PRUNED_FILL else FIELD_COLS[[3L]],
           border = PRUNED_EDGE
         )
       },
@@ -396,7 +396,14 @@ plot_bound <- function(
       panel_title(paste(lead, "bound", ub))
     },
     key = if (key) {
-      function() draw_key(p$limit, Filter(Negate(is.null), marks), infinite)
+      function() {
+        draw_key(
+          p$limit,
+          Filter(Negate(is.null), marks),
+          infinite,
+          title = if (line || fill == "field") FIELD_EXPR else BOUND_EXPR
+        )
+      }
     },
     bottom = if (window) bottom,
     ncol = ncol,
@@ -483,7 +490,14 @@ bound_panel <- function(p, t, fill = "upper") {
     )
     polys(state$live, col = NA, border = INK, lwd = 0.6)
   } else {
-    polys(state$pruned, col = PRUNED_FILL, border = PRUNED_EDGE, lwd = 0.4)
+    # Every cell keeps the colour of its upper bound; the edge tells a pruned
+    # cell from a live one.
+    polys(
+      state$pruned,
+      col = field_colours(zu[state$pruned], p$limit),
+      border = PRUNED_EDGE,
+      lwd = 0.4
+    )
     polys(
       state$live,
       col = field_colours(zu[state$live], p$limit),
@@ -491,7 +505,8 @@ bound_panel <- function(p, t, fill = "upper") {
       lwd = 0.6
     )
     # A cell with an infinite bound is hatched, one polygon at a time.
-    for (i in state$live[zu[state$live] >= Z_INF]) {
+    shown <- c(state$pruned, state$live)
+    for (i in shown[zu[shown] >= Z_INF]) {
       hatch_polygon(to_xy(unrows(N$vertices[[i]]), p$geometry))
     }
   }

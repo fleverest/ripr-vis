@@ -111,10 +111,14 @@
     };
   }
 
+  // Returns a function setting whether the key is titled as a bound.
   function drawKey(parent, p, width, infinite) {
     var H = 150, s = svg("svg", { width: width, height: H + (infinite ? 18 : 0), "class": "rv-key" }, parent);
     var t = text(s, 0, 11, "", { "class": "rv-small" });
-    t.innerHTML = 'E<tspan dy="3" font-size="9">\u03b8</tspan><tspan dy="-3">[Q / P]</tspan>';
+    var title = function (bound) {
+      t.innerHTML = (bound ? "bound on " : "") + 'E<tspan dy="3" font-size="9">\u03b8</tspan><tspan dy="-3">[Q / P]</tspan>';
+    };
+    title(false);
     var top = 22, bot = H - 8, n = 64, L = p.limit;
     for (var i = 0; i < n; i++) {
       var z = L - (i + 0.5) / n * 2 * L;
@@ -137,6 +141,7 @@
                     stroke: C.HATCH, "stroke-width": 0.9, fill: "none" }, s);
       text(s, 26, H + 10, "infinite", { "class": "rv-tick" });
     }
+    return title;
   }
 
   var MARKS = {
@@ -148,8 +153,8 @@
     best: ['<path d="M6,3L14,11M14,3L6,11" stroke="INK" stroke-width="1.6"/>', "best found"],
     slide: ['<path d="M1,7H17M13,4L18,7L13,10" fill="none" stroke="INK" stroke-width="1.4"/>', "slide"],
     added: ['<path d="M10,2V12M5,7H15" stroke="INK" stroke-width="1.6"/>', "atom added"],
-    live: ['<rect x="3" y="2" width="14" height="10" fill="#e3ae9a" stroke="INK" stroke-width="0.8"/>', "live cell, by upper bound"],
-    pruned: ['<rect x="3" y="2" width="14" height="10" fill="PF" stroke="PE" stroke-width="0.8"/>', "pruned cell"],
+    live: ['<rect x="3" y="2" width="14" height="10" fill="#e3ae9a" stroke="INK" stroke-width="0.8"/>', "live cell"],
+    pruned: ['<rect x="3" y="2" width="14" height="10" fill="#a9c8d8" stroke="PE" stroke-width="0.8"/>', "pruned cell"],
     upper: ['<line x1="1" x2="19" y1="7" y2="7" stroke="CLAY" stroke-width="2.4"/>', "upper bound"],
     prunedLine: ['<line x1="1" x2="19" y1="7" y2="7" stroke="PE" stroke-width="2.4"/>', "pruned"]
   };
@@ -281,7 +286,8 @@
     var steps = kind === "fit" ? arr(p.steps) : [];
     var n = kind === "fit" ? steps.length : kind === "bound" ? p.t_max + 1 : 1;
     var state = { i: n - 1, slides: true, field: false };
-    var P, readout, label, slider, playBtn, moveMarkers = [];
+    var P, readout, label, slider, playBtn, moveMarkers = [], keyTitle = function () {};
+    var boundKey = function () { keyTitle(kind === "bound" && g !== "line" && !state.field); };
 
     function stop() {
       playing = false;
@@ -310,7 +316,7 @@
       if (!wide) {
         // Too narrow for a side column: the key and legend go underneath.
         side.className = "rv-side rv-under";
-        drawKey(side, p, 110, false);
+        keyTitle = drawKey(side, p, 110, false); boundKey();
         drawLegend(side, kind === "fit" ? ["alt", "atom", "oracle", "slide", "added"]
           : g === "line" ? ["upper", "prunedLine", "best", "alt", "atom"] : ["live", "pruned", "best", "alt", "atom"]);
       } else {
@@ -318,7 +324,7 @@
         var inf = kind === "fit"
           ? steps.some(function (s) { return arr(s.z).some(function (v) { return v !== null && v >= C.Z_INF; }); })
           : arr(p.z).some(function (v) { return v !== null && v >= C.Z_INF; });
-        drawKey(side, p, sideW, inf);
+        keyTitle = drawKey(side, p, sideW, inf); boundKey();
         if (kind === "fit") {
           var xs = arr(p.trace.step), have = steps.map(function (s) { return s.step; });
           var pick = function (x) {
@@ -367,6 +373,7 @@
       if (kind === "bound" && g === "line") toggle.style.display = "none";
       box.addEventListener("change", function () {
         if (kind === "fit") state.slides = box.checked; else state.field = box.checked;
+        boundKey();
         draw(false);
       });
       label = html("div", "rv-label", root, "");
@@ -485,12 +492,16 @@
       } else {
         if (state.field) drawField("b", arr(p.z), p.contour);
         var poly = function (k) { return path(pts(verts[k]).map(function (v) { return P.xy(v); })) + "Z"; };
+        // Every cell keeps the colour of its upper bound; the edge tells a
+        // pruned cell from a live one. Over the field, pruned cells are washed.
+        var cell = function (k, stroke, width) {
+          var z = zu(k), fill = z !== null && z >= C.Z_INF ? P.hatch : R.fieldCSS(z, p.limit, 0);
+          svg("path", { d: poly(k), fill: state.field ? "none" : fill, stroke: stroke, "stroke-width": width }, P.cells);
+        };
         var dp = st.pruned.map(poly).join("");
-        if (dp) svg("path", { d: dp, fill: C.PRUNED_FILL, "fill-opacity": state.field ? 0.8 : 1, stroke: C.PRUNED_EDGE, "stroke-width": 0.5 }, P.cells);
-        st.live.forEach(function (k) {
-          var z = zu(k), fill = state.field ? "none" : z !== null && z >= C.Z_INF ? P.hatch : R.fieldCSS(z, p.limit, 0);
-          svg("path", { d: poly(k), fill: fill, stroke: C.INK, "stroke-width": 0.7 }, P.cells);
-        });
+        if (state.field) { if (dp) svg("path", { d: dp, fill: C.PRUNED_FILL, "fill-opacity": 0.8, stroke: C.PRUNED_EDGE, "stroke-width": 0.5 }, P.cells); }
+        else st.pruned.forEach(function (k) { cell(k, C.PRUNED_EDGE, 0.5); });
+        st.live.forEach(function (k) { cell(k, C.INK, 0.7); });
       }
       drawAtoms(P, pts(p.support.atoms), arr(p.support.weights), ay);
       drawAlt(P, p, ay);

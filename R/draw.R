@@ -12,6 +12,7 @@ axis_expr <- function(frame, i) {
 }
 
 FIELD_EXPR <- quote(E[theta] * group("[", Q / P, "]"))
+BOUND_EXPR <- quote("bound on " * E[theta] * group("[", Q / P, "]"))
 
 panel_title <- function(label) {
   if (is.language(label) || (!is.null(label) && nzchar(label))) {

@@ -558,7 +558,7 @@ bound_panel <- function(p, t, fill = "upper") {
     }
     # A tail piece runs on without end: an arrow along each of its rays.
     for (i in intersect(c(state$pruned, state$live), tail)) {
-      draw_tail_arrows(p, N$anchor[[i]], N$rays[[i]])
+      draw_tail_arrows(p, N$base[[i]], N$rays[[i]])
     }
     # A cell with an infinite bound is hatched, one polygon at a time.
     shown <- c(state$pruned, state$live)

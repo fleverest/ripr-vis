@@ -238,34 +238,47 @@ problem_legend <- function(p) {
   )
 }
 
-# An arrow of fixed length on paper from `anchor` along each ray, for a tail
-# piece whose anchor is in the frame.
-draw_tail_arrows <- function(p, anchor, rays, inches = 0.22) {
-  if (is.null(anchor) || is.null(rays) || p$geometry != "plane") {
+# Where a tail piece's edges leave the frame, an arrow pointing off the plot:
+# one for each of its vertices in the frame and each ray.
+draw_tail_arrows <- function(p, base, rays, inches = 0.2) {
+  if (is.null(base) || is.null(rays) || p$geometry != "plane") {
     return(invisible())
   }
-  from <- to_xy(matrix(as.numeric(anchor), nrow = 1L), p$geometry)
-  if (!in_frame(from, p$frame, p$geometry)) {
-    return(invisible())
+  lo <- c(p$frame$x[[1L]], p$frame$y[[1L]])
+  hi <- c(p$frame$x[[2L]], p$frame$y[[2L]])
+  to_inches <- function(q) {
+    c(
+      graphics::grconvertX(q[[1L]], "user", "inches"),
+      graphics::grconvertY(q[[2L]], "user", "inches")
+    )
   }
-  x0 <- graphics::grconvertX(from[[1L]], "user", "inches")
-  y0 <- graphics::grconvertY(from[[2L]], "user", "inches")
-  for (ray in rays) {
-    to <- from + as.numeric(ray)
-    d <- c(
-      graphics::grconvertX(to[[1L]], "user", "inches") - x0,
-      graphics::grconvertY(to[[2L]], "user", "inches") - y0
-    )
-    d <- d / sqrt(sum(d^2)) * inches
-    graphics::arrows(
-      from[[1L]],
-      from[[2L]],
-      graphics::grconvertX(x0 + d[[1L]], "inches", "user"),
-      graphics::grconvertY(y0 + d[[2L]], "inches", "user"),
-      length = 0.06,
-      lwd = 1.6,
-      col = INK
-    )
+  for (v in base) {
+    v <- as.numeric(v)
+    if (any(v < lo | v > hi)) {
+      next
+    }
+    for (u in rays) {
+      u <- as.numeric(u)
+      # How far along the ray the frame's edge is.
+      t <- min(ifelse(u > 0, (hi - v) / u, ifelse(u < 0, (lo - v) / u, Inf)))
+      if (!is.finite(t) || t <= 0) {
+        next
+      }
+      end <- to_inches(v + t * u)
+      d <- end - to_inches(v)
+      d <- d / sqrt(sum(d^2))
+      tip <- end - 0.02 * d
+      tail <- tip - inches * d
+      graphics::arrows(
+        graphics::grconvertX(tail[[1L]], "inches", "user"),
+        graphics::grconvertY(tail[[2L]], "inches", "user"),
+        graphics::grconvertX(tip[[1L]], "inches", "user"),
+        graphics::grconvertY(tip[[2L]], "inches", "user"),
+        length = 0.07,
+        lwd = 1.8,
+        col = INK
+      )
+    }
   }
 }
 

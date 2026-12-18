@@ -589,17 +589,25 @@
         // Tail pieces last, so that a neighbour does not cover their dots.
         st.pruned.concat(st.live).forEach(function (k) { if (tails[k] && !state.field) cell(k, C.INK, 0.7); });
         st.live.forEach(function (k) { if (tails[k] && state.field) cell(k, C.INK, 0.7); });
-        // A tail piece runs on without end: an arrow along each of its rays,
-        // from where the piece starts, when that is in the frame.
-        var anchors = arr(N.anchor), nodeRays = arr(N.rays);
+        // Where a tail piece's edges leave the frame, an arrow pointing off
+        // the plot: one for each of its vertices in the frame and each ray.
+        var bases = arr(N.base), nodeRays = arr(N.rays), lo = [P.xr[0], P.yr[0]], hi = [P.xr[1], P.yr[1]];
         st.pruned.concat(st.live).forEach(function (k) {
           if (!tails[k]) return;
-          var from = arr(anchors[k]);
-          if (from.length < 2 || from[0] < P.xr[0] || from[0] > P.xr[1] || from[1] < P.yr[0] || from[1] > P.yr[1]) return;
-          var q0 = P.xy(from);
-          pts(nodeRays[k]).forEach(function (ray) {
-            var q1 = P.xy([from[0] + ray[0], from[1] + ray[1]]), dx = q1[0] - q0[0], dy = q1[1] - q0[1], len = Math.sqrt(dx * dx + dy * dy) || 1;
-            svg("line", { x1: q0[0], y1: q0[1], x2: q0[0] + dx / len * 30, y2: q0[1] + dy / len * 30, stroke: C.INK, "stroke-width": 1.8, "marker-end": P.arrow }, P.marks);
+          pts(bases[k]).forEach(function (v) {
+            if (v.length < 2 || v[0] < lo[0] || v[0] > hi[0] || v[1] < lo[1] || v[1] > hi[1]) return;
+            pts(nodeRays[k]).forEach(function (u) {
+              var t = Infinity;
+              [0, 1].forEach(function (c) {
+                if (u[c] > 0) t = Math.min(t, (hi[c] - v[c]) / u[c]);
+                if (u[c] < 0) t = Math.min(t, (lo[c] - v[c]) / u[c]);
+              });
+              if (!isFinite(t) || t <= 0) return;
+              var q0 = P.xy(v), q1 = P.xy([v[0] + t * u[0], v[1] + t * u[1]]);
+              var dx = q1[0] - q0[0], dy = q1[1] - q0[1], len = Math.sqrt(dx * dx + dy * dy) || 1;
+              var tip = [q1[0] - dx / len * 3, q1[1] - dy / len * 3];
+              svg("line", { x1: tip[0] - dx / len * 24, y1: tip[1] - dy / len * 24, x2: tip[0], y2: tip[1], stroke: C.INK, "stroke-width": 2, "marker-end": P.arrow }, P.marks);
+            });
           });
         });
       }

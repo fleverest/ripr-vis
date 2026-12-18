@@ -533,9 +533,9 @@ bound_payload <- function(
           fate = I(as.character(nodes$fate)),
           upper = I(as.numeric(nodes$upper)),
           tail = I(tail),
-          # Where a tail piece's arrows start, and the rays they run along.
-          anchor = lapply(seq_along(rays), function(i) {
-            if (tail[[i]]) colMeans(nodes$vertices[[i]])
+          # A tail piece's own vertices, and the rays it runs along.
+          base = lapply(seq_along(rays), function(i) {
+            if (tail[[i]]) rows(nodes$vertices[[i]])
           }),
           rays = lapply(rays, function(r) if (length(r)) rows(r)),
           # The largest value at each node's own vertices, when evaluated.

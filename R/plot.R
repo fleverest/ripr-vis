@@ -326,10 +326,10 @@ plot_bound <- function(
       },
       if (line) {
         list(
-          label = "cell upper bound",
+          label = "cell bound, best value",
           segment = TRUE,
-          col = CLAY,
-          lwd = 2.2
+          col = INK,
+          lwd = 2.6
         )
       } else {
         list(
@@ -340,7 +340,7 @@ plot_bound <- function(
         )
       },
       if (line) {
-        list(label = "cell best value", segment = TRUE, col = COOL, lwd = 2.2)
+        list(label = "pruned cell", segment = TRUE, col = INK, lwd = 1.2)
       } else {
         list(
           label = "pruned cell",
@@ -430,43 +430,44 @@ bound_panel <- function(p, t, fill = "upper") {
   if (p$geometry == "line") {
     env <- open_line(p, p$z)
     draw_curve(env, p$z)
-    # A bracket over each cell at `z`, its ends turned down (`-1`) or up.
-    step <- function(i, z, col, lwd, turn = -1) {
-      for (k in i) {
-        if (is.na(z[[k]])) {
-          next
-        }
-        v <- range(unlist(N$vertices[[k]]))
-        h <- max(min(z[[k]], env$zr[[2L]]), env$zr[[1L]])
-        graphics::segments(
-          v[[1L]],
-          h,
-          v[[2L]],
-          h,
-          col = col,
-          lwd = lwd,
-          lend = 1
-        )
-        graphics::segments(
-          v,
-          h,
-          v,
-          h + turn * 0.012 * diff(env$zr),
-          col = col,
-          lwd = 0.8
-        )
+    # A horizontal line over each cell at `z`, in the colour of its value on
+    # an ink casing, so that a value near 1 still shows.
+    level <- function(i, z, lwd) {
+      i <- i[!is.na(z[i])]
+      if (!length(i)) {
+        return(invisible())
       }
+      v <- vapply(N$vertices[i], function(m) range(unlist(m)), numeric(2L))
+      h <- pmax(pmin(z[i], env$zr[[2L]]), env$zr[[1L]])
+      graphics::segments(
+        v[1L, ],
+        h,
+        v[2L, ],
+        h,
+        col = INK,
+        lwd = lwd + 1.4,
+        lend = 1
+      )
+      graphics::segments(
+        v[1L, ],
+        h,
+        v[2L, ],
+        h,
+        col = field_colours(pmin(z[i], Z_INF - 1), p$limit),
+        lwd = lwd,
+        lend = 1
+      )
     }
-    # Each cell's upper bound and the best value at its vertices: pruned
-    # cells in the same colours, drawn thinner.
+    # Each cell's upper bound and, under it, the best value at its vertices;
+    # pruned cells are drawn thinner.
     zl <- rep(NA_real_, length(zu))
     if (!is.null(N$lower)) {
       zl <- suppressWarnings(log10(as.numeric(N$lower)))
     }
-    step(state$pruned, zl, COOL, 1.1, turn = 1)
-    step(state$live, zl, COOL, 2.2, turn = 1)
-    step(state$pruned, zu, CLAY, 1.1)
-    step(state$live, zu, CLAY, 2.2)
+    for (z in list(zl, zu)) {
+      level(state$pruned, z, 1.2)
+      level(state$live, z, 2.6)
+    }
     draw_support(p, p$support$atoms, p$support$weights, y = env$atoms_y)
     draw_alt(p, y = env$atoms_y)
     if (!is.null(best)) {

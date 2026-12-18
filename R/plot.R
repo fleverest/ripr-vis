@@ -8,7 +8,8 @@
 #' small trace underneath. They take the same inputs as the `vis_*()` verbs,
 #' including a saved payload.
 #'
-#' * `plot_problem()`: the null's parts and the alternative's atoms.
+#' * `plot_problem()`: the null region and the alternative's components. A
+#'   one-coordinate problem is drawn as a number line.
 #' * `plot_fit()`: \eqn{g(\theta) = E_\theta[Q / P]} for the mixture \eqn{P}
 #'   at each step, in a diverging palette about 1 (red above, blue below),
 #'   with the level \eqn{g = 1}, the mixture's atoms (area proportional to
@@ -75,54 +76,25 @@ plot_problem <- function(
 ) {
   p <- resolve_problem(x, alternative, frame, xlim, ylim, title, part_labels)
   if (p$geometry == "line") {
-    op <- graphics::par(mar = c(3.2, 1, 1.6, 1))
+    op <- graphics::par(mar = c(3.2, 1, 2.4, 1))
     on.exit(graphics::par(op))
-    graphics::plot.new()
-    graphics::plot.window(as.numeric(p$frame$x), c(-1, 1), xaxs = "i")
-    for (part in p$parts) {
-      iv <- as.numeric(part$poly)
-      graphics::rect(
-        iv[[1L]],
-        -0.25,
-        iv[[2L]],
-        0.25,
-        col = PART_FILL,
-        border = NA
-      )
-      graphics::segments(
-        iv[!as.logical(part$open)],
-        -0.25,
-        y1 = 0.25,
-        col = PART_EDGE
-      )
-    }
-    graphics::abline(h = 0, col = EDGE, lwd = 0.8)
-    draw_alt(p, y = 0)
-    graphics::axis(
-      1,
-      col = EDGE,
-      col.axis = INK,
-      lwd = 0,
-      lwd.ticks = 0.8,
-      tcl = -0.3,
-      mgp = c(2, 0.5, 0)
-    )
-    graphics::title(xlab = axis_expr(p$frame, 1L), line = 1.9, col.lab = INK)
+    draw_number_line(p)
   } else if (p$geometry == "ternary") {
-    op <- graphics::par(mar = c(0.6, 0.6, 1.6, 0.6))
+    op <- graphics::par(mar = c(0.6, 0.6, 2.4, 0.6))
     on.exit(graphics::par(op))
     open_ternary()
     draw_parts(p, fill = TRUE, col = PART_EDGE)
     close_ternary()
     draw_alt(p)
   } else {
-    op <- graphics::par(mar = c(3.2, 3.6, 1.6, 0.8))
+    op <- graphics::par(mar = c(3.2, 3.6, 2.4, 0.8))
     on.exit(graphics::par(op))
     inner <- open_plane(p$frame)
     draw_parts(p, fill = TRUE, col = PART_EDGE)
     draw_alt(p)
     close_plane(p$frame, inner)
   }
+  problem_legend(p)
   panel_title(p$title)
   invisible(p)
 }

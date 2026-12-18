@@ -96,12 +96,29 @@ base_payload <- function(
     title = as.character(title),
     family = family_label(family),
     frame = frame,
+    # On the line, where the chart's coordinate ends: `NA` where it does not.
+    space = if (frame$geometry == "line") I(space_ends(family)),
     parts = Map(
       function(p, l) part_payload(p, frame, l),
       parts,
       as.character(part_labels)
     ),
     alt = alt
+  )
+}
+
+# The two ends of a one-coordinate chart's space, `NA` for an unbounded one.
+space_ends <- function(family) {
+  g <- tryCatch(
+    family@charts[[family@chart]]$space@generators,
+    error = function(e) NULL
+  )
+  if (is.null(g) || nrow(g$l) > 0L || nrow(g$v) == 0L) {
+    return(c(NA_real_, NA_real_))
+  }
+  c(
+    if (any(g$r < 0)) NA_real_ else min(g$v),
+    if (any(g$r > 0)) NA_real_ else max(g$v)
   )
 }
 

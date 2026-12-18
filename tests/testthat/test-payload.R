@@ -136,3 +136,16 @@ test_that("a comparison takes states, fits and traces", {
   expect_equal(p$runs[[1L]]$step, 0:2, ignore_attr = TRUE)
   expect_error(compare_payload(list(1)), "ripr state")
 })
+
+
+test_that("a line payload records where its coordinate ends", {
+  skip_if_not_installed("ripr")
+  expect_equal(space_ends(ripr::gamma_family(shape = 2)), c(0, NA))
+  expect_equal(space_ends(ripr::binomial_family(4L)), c(0, 1))
+  expect_equal(
+    space_ends(ripr::poisson_family(1, chart = "log_rate")),
+    c(NA_real_, NA_real_)
+  )
+  expect_length(line_fit()$space, 2L)
+  expect_null(plane_fit()$space)
+})

@@ -156,6 +156,8 @@
     live: ['<rect x="3" y="2" width="14" height="10" fill="#e3ae9a" stroke="INK" stroke-width="0.8"/>', "live cell"],
     pruned: ['<rect x="3" y="2" width="14" height="10" fill="#a9c8d8" stroke="PE" stroke-width="0.8"/>', "pruned cell"],
     upper: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="3.2"/>', "cell bounds"],
+    nullRegion: ['<rect x="3" y="2" width="14" height="10" fill="PF2" stroke="PE2" stroke-width="0.8"/>', "null region"],
+    altComponents: ['<path d="M10,2L15,7L10,12L5,7Z" fill="INK" stroke="#fff" stroke-width="0.8"/>', "alternative components"],
     prunedLine: ['<line x1="1" x2="19" y1="7" y2="7" stroke="INK" stroke-width="1.6"/>', "pruned cell"]
   };
   function drawLegend(parent, names) {
@@ -163,9 +165,47 @@
     names.forEach(function (nm) {
       var row = html("div", "rv-legend-row", box), m = MARKS[nm];
       row.innerHTML = '<svg width="20" height="14">' +
-        m[0].replace(/INK/g, C.INK).replace(/CLAY/g, C.CLAY).replace(/COOL/g, C.COOL).replace(/PF/g, C.PRUNED_FILL).replace(/PE/g, C.PRUNED_EDGE) +
+        m[0].replace(/INK/g, C.INK).replace(/CLAY/g, C.CLAY).replace(/COOL/g, C.COOL).replace(/PF2/g, C.PART_FILL).replace(/PE2/g, C.PART_EDGE).replace(/PF/g, C.PRUNED_FILL).replace(/PE/g, C.PRUNED_EDGE) +
         "</svg><span></span>";
       row.lastChild.textContent = m[1];
+    });
+    return box;
+  }
+
+  // A one-coordinate problem as a number line: the null a band standing on
+  // the axis, heavy ticks at its ends, the alternative's components on the
+  // axis. The axis ends in a tick where the coordinate does and an arrow
+  // where it goes on.
+  function drawNumberLine(P, p) {
+    var xr = P.xr, pad = 0.03 * (xr[1] - xr[0]), L = P.axes;
+    var space = arr(p.space).map(function (v, k) { return v === null || v === undefined || isNaN(v) || v < xr[0] || v > xr[1] ? null : v; });
+    if (space.length < 2) space = [null, null];
+    var ends = [space[0] === null ? xr[0] + pad : space[0], space[1] === null ? xr[1] - pad : space[1]];
+    var bandH = Math.min(110, 0.45 * P.ph), ya = P.y0 + P.ph / 2 + bandH / 2, tol = 1e-9 * (xr[1] - xr[0]), bounds = [];
+    arr(p.parts).forEach(function (part) {
+      var iv = arr(part.poly), open = arr(part.open);
+      if (iv.length < 2 || iv[1] < iv[0]) return;
+      var a = Math.max(iv[0], ends[0]), b = Math.min(iv[1], ends[1]);
+      svg("rect", { x: P.sx(a), y: ya - bandH, width: Math.max(1.5, P.sx(b) - P.sx(a)), height: bandH, fill: C.PART_FILL }, L);
+      if (P.sx(b) - P.sx(a) > 90) text(L, (P.sx(a) + P.sx(b)) / 2, ya - bandH / 2 + 4, "null region", { "class": "rv-lab", "text-anchor": "middle" });
+      iv.forEach(function (v, k) { if (!open[k] && v > ends[0] + tol && v < ends[1] - tol && bounds.indexOf(v) < 0) bounds.push(v); });
+    });
+    svg("line", { x1: P.sx(ends[0]), x2: P.sx(ends[1]), y1: ya, y2: ya, stroke: C.INK, "stroke-width": 2.2, "marker-start": space[0] === null ? P.arrow : null, "marker-end": space[1] === null ? P.arrow : null }, L);
+    space.forEach(function (v) { if (v !== null) svg("line", { x1: P.sx(v), x2: P.sx(v), y1: ya - 6, y2: ya + 6, stroke: C.INK, "stroke-width": 1.3 }, L); });
+    R.ticks(ends[0], ends[1], Math.max(3, Math.round(P.pw / 80))).forEach(function (v) {
+      if (bounds.some(function (b) { return Math.abs(b - v) < tol; })) return;
+      svg("line", { x1: P.sx(v), x2: P.sx(v), y1: ya, y2: ya + 5, stroke: C.EDGE, "stroke-width": 0.9 }, L);
+      text(L, P.sx(v), ya + 20, num(v), { "class": "rv-tick", "text-anchor": "middle" });
+    });
+    bounds.forEach(function (v) {
+      svg("line", { x1: P.sx(v), x2: P.sx(v), y1: ya - 10, y2: ya + 10, stroke: C.INK, "stroke-width": 2.6 }, L);
+      text(L, P.sx(v), ya + 21, num(v), { "class": "rv-tick", "text-anchor": "middle", "font-weight": 700, fill: C.INK });
+    });
+    var w = arr(p.alt.weights), atoms = pts(p.alt.atoms);
+    atoms.forEach(function (a, i) {
+      var wi = w[i] === undefined ? 1 : w[i];
+      diamond(P.marks, [P.sx(a[0]), ya], 4 + 0.45 * radius(wi));
+      if (atoms.length > 1) text(P.marks, P.sx(a[0]), ya - 16, num(Math.round(wi * 100) / 100), { "class": "rv-tick", "text-anchor": "middle" });
     });
   }
 
@@ -213,6 +253,9 @@
       text(P.axes, tri[0][0], tri[0][1] - 7, "\u03b8\u2081", { "class": "rv-lab", "text-anchor": "middle" });
       text(P.axes, tri[1][0] - 2, tri[1][1] + 15, "\u03b8\u2082", { "class": "rv-lab", "text-anchor": "middle" });
       text(P.axes, tri[2][0] + 2, tri[2][1] + 15, "\u03b8\u2083", { "class": "rv-lab", "text-anchor": "middle" });
+    } else if (g === "line" && p.kind === "problem") {
+      // A number line: drawNumberLine() draws the axis itself.
+      text(P.axes, x0 + pw / 2, y0 + ph + 32, axisLabel(p.frame.axes[0]), { "class": "rv-lab", "text-anchor": "middle" });
     } else {
       svg("rect", { x: x0, y: y0, width: pw, height: ph, fill: "none", stroke: C.EDGE, "stroke-width": 0.8 }, P.axes);
       R.ticks(xr[0], xr[1], Math.max(3, Math.round(pw / 70))).forEach(function (v) {
@@ -306,10 +349,17 @@
       var ctrlH = kind === "problem" ? 0 : wide ? 38 : 38 + 160;
       var top = html("div", "rv-top", root);
       var main = html("div", "rv-main", top);
-      P = panel(main, p, Math.max(200, W - sideW - (wide ? 14 : 0)), Math.max(160, H - ctrlH - (kind === "problem" ? 20 : 42)));
+      P = panel(main, p, Math.max(200, W - sideW - (wide ? 14 : 0)), Math.max(120, H - ctrlH - (kind === "problem" ? 48 : 42)));
       readout = html("div", "rv-readout", main, "\u00a0");
-      drawParts(P, p, kind === "problem");
-      if (kind === "problem") { drawAlt(P, p, g === "line" ? P.y0 + P.ph / 2 : undefined); return; }
+      if (kind === "problem") {
+        if (g === "line") drawNumberLine(P, p);
+        else { drawParts(P, p, true); drawAlt(P, p); }
+        var lg = drawLegend(root, pts(p.alt.atoms).length ? ["nullRegion", "altComponents"] : ["nullRegion"]);
+        lg.className = "rv-legend rv-legend-inline";
+        root.insertBefore(lg, top);
+        return;
+      }
+      drawParts(P, p, false);
 
       moveMarkers = [];
       var side = html("div", "rv-side", wide ? top : root);

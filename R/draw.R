@@ -108,6 +108,136 @@ close_ternary <- function() {
   lab(3L, 1)
 }
 
+# --- The problem ---------------------------------------------------------------
+
+NULL_LABEL <- "null region"
+ALT_LABEL <- "alternative components"
+
+# A one-coordinate problem as a number line: the null a band standing on the
+# axis, heavy ticks at its ends, the alternative's components on the axis. The
+# axis ends in a tick where the coordinate does and an arrow where it goes on.
+draw_number_line <- function(p) {
+  frame <- as.numeric(p$frame$x)
+  graphics::plot.new()
+  graphics::plot.window(frame, c(-0.55, 1.5), xaxs = "i", yaxs = "i")
+  pad <- 0.03 * diff(frame)
+  space <- as.numeric(p$space %||% c(NA, NA))
+  space[!is.na(space) & (space < frame[[1L]] | space > frame[[2L]])] <- NA
+  ends <- ifelse(is.na(space), frame + c(1, -1) * pad, space)
+  bounds <- numeric(0)
+  for (part in p$parts) {
+    iv <- as.numeric(part$poly)
+    shown <- pmin(pmax(iv, ends[[1L]]), ends[[2L]])
+    graphics::rect(
+      shown[[1L]],
+      0,
+      shown[[2L]],
+      1.25,
+      col = PART_FILL,
+      border = NA
+    )
+    if (diff(shown) > 1.15 * graphics::strwidth(NULL_LABEL, cex = 0.95)) {
+      graphics::text(mean(shown), 0.72, NULL_LABEL, cex = 0.95, col = INK)
+    }
+    bounds <- c(bounds, iv[!as.logical(part$open)])
+  }
+  graphics::segments(ends[[1L]], 0, ends[[2L]], 0, lwd = 2, col = INK, lend = 1)
+  for (s in 1:2) {
+    if (is.na(space[[s]])) {
+      graphics::arrows(
+        ends[[s]],
+        0,
+        ends[[s]] + c(-1, 1)[[s]] * 0.6 * pad,
+        0,
+        length = 0.07,
+        lwd = 2,
+        col = INK
+      )
+    } else {
+      graphics::segments(ends[[s]], -0.1, ends[[s]], 0.1, lwd = 1.2, col = INK)
+    }
+  }
+  near <- function(a, b) {
+    vapply(a, function(v) any(abs(v - b) < 1e-9 * diff(frame)), logical(1L))
+  }
+  bounds <- unique(bounds[bounds > ends[[1L]] & bounds < ends[[2L]]])
+  ticks <- pretty(ends, 6L)
+  ticks <- ticks[ticks >= ends[[1L]] & ticks <= ends[[2L]]]
+  ticks <- ticks[!near(ticks, bounds)]
+  graphics::segments(ticks, 0, ticks, -0.07, lwd = 0.8, col = EDGE)
+  graphics::text(
+    ticks,
+    -0.27,
+    format(ticks, trim = TRUE),
+    cex = 0.8,
+    col = EDGE,
+    xpd = NA
+  )
+  if (length(bounds)) {
+    graphics::segments(
+      bounds,
+      -0.17,
+      bounds,
+      0.17,
+      lwd = 2.4,
+      col = INK,
+      lend = 1
+    )
+    graphics::text(
+      bounds,
+      -0.27,
+      format(signif(bounds, 4L), trim = TRUE),
+      cex = 0.85,
+      col = INK,
+      font = 2,
+      xpd = NA
+    )
+  }
+  at <- as.numeric(unlist(p$alt$atoms))
+  w <- as.numeric(p$alt$weights)
+  graphics::points(
+    at,
+    rep_len(0, length(at)),
+    pch = 23,
+    bg = INK,
+    col = "white",
+    lwd = 1,
+    cex = 0.9 + 1.1 * sqrt(w)
+  )
+  if (length(w) > 1L) {
+    graphics::text(
+      at,
+      0.34,
+      format(round(w, 2L), trim = TRUE),
+      cex = 0.75,
+      col = INK
+    )
+  }
+  graphics::title(xlab = axis_expr(p$frame, 1L), line = 1.9, col.lab = INK)
+}
+
+# The problem's legend, in the top margin at the right.
+problem_legend <- function(p) {
+  usr <- graphics::par("usr")
+  graphics::legend(
+    x = usr[[2L]],
+    y = usr[[4L]],
+    xjust = 1,
+    legend = c(NULL_LABEL, if (length(p$alt$atoms)) ALT_LABEL),
+    pch = c(22, 23),
+    pt.bg = c(PART_FILL, INK),
+    col = c(PART_EDGE, "white"),
+    pt.cex = c(1.9, 1.2),
+    horiz = TRUE,
+    bty = "n",
+    xpd = NA,
+    yjust = 0,
+    cex = 0.8,
+    text.col = INK,
+    x.intersp = 0.9
+  )
+}
+
 # --- The field ----------------------------------------------------------------
 
 # Crosshatch a polygon (or, by its corners, a rectangle) in the hatch colour.

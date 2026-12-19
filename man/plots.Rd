@@ -4,115 +4,162 @@
 \alias{plots}
 \alias{plot_problem}
 \alias{plot_fit}
-\alias{plot_certify}
+\alias{plot_bound}
 \alias{plot_compare}
-\title{Static plots of a RIPr problem, fit, certification or comparison}
+\title{Static plots of a RIPr problem, fit, bound or comparison}
 \usage{
-plot_problem(x, alternative = NULL, title = "ripr", part_labels = NULL)
-
-plot_fit(x, step = NULL, title = "ripr", part_labels = NULL, nx = 112L)
-
-plot_certify(
+plot_problem(
   x,
-  iteration = NULL,
   alternative = NULL,
-  title = "ripr",
-  part_labels = NULL,
-  nx = 112L
+  frame = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  title = "",
+  part_labels = NULL
+)
+
+plot_fit(
+  x,
+  steps = NULL,
+  key = TRUE,
+  trace = TRUE,
+  slides = TRUE,
+  ncol = NULL,
+  n = NULL,
+  limit = NULL,
+  engine = NULL,
+  frame = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  title = "",
+  part_labels = NULL
+)
+
+plot_bound(
+  x,
+  at = NULL,
+  fill = c("upper", "field"),
+  key = TRUE,
+  window = TRUE,
+  ncol = NULL,
+  n = NULL,
+  limit = NULL,
+  engine = NULL,
+  frame = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  title = "",
+  part_labels = NULL
 )
 
 plot_compare(
   runs,
   labels = NULL,
-  colour_by = NULL,
-  dash_by = NULL,
-  dashes = NULL,
   y = c("both", "kl", "gap"),
-  x = c("step", "time"),
-  legend = TRUE
+  by = c("step", "time"),
+  key = TRUE
 )
 }
 \arguments{
-\item{x}{What \code{plot_compare()} puts on the horizontal axis: oracle steps
-or cumulative seconds.}
+\item{x}{For \code{vis_problem()}, a \code{ripr::null_model()}, or a ripr state or
+fit. For \code{vis_fit()}, a ripr state or fit. For \code{vis_bound()}, the result
+of \code{ripr::bound_sup_trace()}. Or, for each, a payload of that kind.}
 
-\item{alternative}{The alternative \eqn{Q}, whose atoms are marked. Taken
-from \code{x} where it carries one, including the numerator of a certified
-likelihood ratio.}
+\item{alternative}{The alternative \eqn{Q}, whose atoms are marked; taken
+from \code{x} where it carries one.}
 
-\item{title}{Short name for the example, used to namespace SVG defs when
-several widgets share a page.}
+\item{frame}{A payload (or its \code{frame}) whose frame to reuse.}
 
-\item{part_labels}{Labels for the null's parts, e.g. the inequality each
-represents. Defaults to "part 1", "part 2", ...}
+\item{xlim, ylim}{Axis ranges, overriding the automatic frame.}
 
-\item{step}{Which recorded step to draw, counting snapshots from 1;
-defaults to the last.}
+\item{title}{Short title, prefixed to panel labels.}
 
-\item{nx}{Grid columns for a planar fit's or certification's field.}
+\item{part_labels}{Labels for the null's parts; defaults to "part 1", ...}
 
-\item{iteration}{Which branch-and-bound iteration to draw; defaults to the
-last.}
+\item{steps}{Which steps to draw, as numbered in the fit's trace (0 is the
+starting mixture). Defaults to up to four spread over the snapshots.}
+
+\item{key}{Draw the colour key and the legend of marks?}
+
+\item{trace, window}{Draw the small traces under the panels: KL and gap
+against step, or the bound and attained value against iteration?}
+
+\item{slides}{Draw the slides of sliding Frank--Wolfe steps?}
+
+\item{ncol}{Panels per row.}
+
+\item{n}{Grid columns for the field. Defaults to 241 on the line, 41 on
+the plane and 61 on the simplex; each point is one \code{ripr::expectation_at()}.}
+
+\item{limit}{The colour key's reach as a ratio: \code{limit = 10} spans 1/10 to
+10. Defaults to a round value covering the field over the null, at most
+10.}
+
+\item{engine}{Passed to \code{ripr::expectation_at()}; \code{NULL} for the family's
+default.}
+
+\item{at}{Which branch-and-bound iterations to draw (0 is the undivided
+null). Defaults to up to four, spaced geometrically.}
+
+\item{fill}{What colours the live cells: each cell's \code{"upper"} bound, or
+the \code{"field"} itself with the cells outlined over it.}
 
 \item{runs}{A ripr state or fit, or a (named) list of them, or a payload.}
 
 \item{labels}{Labels for the runs; defaults to \code{names(runs)}.}
 
-\item{colour_by, dash_by}{Optional groupings of the runs, one entry each:
-runs sharing a level share a colour (at most five) or dash pattern.
-Dash levels take, in order, a dotted, a dashed, a solid and a dash-dot
-line, so put the level the eye should rest on third.}
+\item{y}{Which traces \code{plot_compare()} draws: \code{"both"}, \code{"kl"} or \code{"gap"}.}
 
-\item{dashes}{Optional line pattern per dash level, each \code{"dotted"},
-\code{"dashed"}, \code{"solid"} or \code{"dash-dot"}: one per level in level order, or
-named by level, in which case names for levels not present are ignored.
-Needs \code{dash_by}.}
-
-\item{y}{Which traces \code{plot_compare()} draws: \code{"both"} (two panels),
-\code{"kl"} or \code{"gap"}.}
-
-\item{legend}{Draw a legend?}
+\item{by}{What \code{plot_compare()} puts on the horizontal axis: \code{"step"} or
+cumulative \code{"time"} in seconds.}
 }
 \value{
 The payload drawn, invisibly.
 }
 \description{
-Base-graphics counterparts of the \link{vis} widgets, for publications: each
-draws one frame on the current device, so \code{pdf()}, \code{svg()}, \code{png()},
-\code{par(mfrow = )} and \code{layout()} all apply. They take the same inputs as the
-\verb{vis_*()} verbs, including a saved payload.
+Base-graphics counterparts of the \link{vis} widgets. \code{plot_fit()} and
+\code{plot_bound()} lay out one panel per requested step or iteration as small
+multiples on a shared frame and colour scale, with one colour key and a
+small trace underneath. They take the same inputs as the \verb{vis_*()} verbs,
+including a saved payload.
 }
 \details{
 \itemize{
-\item \code{plot_problem()}: the null's parts and the alternative's support.
-\item \code{plot_fit()}: the field \eqn{G(\theta) = E_\theta[Q/P_i]} at one step,
-with its \eqn{G = 1} contour, the mixture's atoms and, where recorded,
-the point attaining the gap.
-\item \code{plot_certify()}: the branch-and-bound partition at one iteration, over
-every cell: live cells shaded by their upper bound, pruned cells grey. On
-the plane the live cells are outlined over the field instead, with the
-incumbent ringed.
+\item \code{plot_problem()}: the null's parts and the alternative's atoms.
+\item \code{plot_fit()}: \eqn{g(\theta) = E_\theta[Q / P]} for the mixture \eqn{P}
+at each step, in a diverging palette about 1 (red above, blue below),
+with the level \eqn{g = 1}, the mixture's atoms (area proportional to
+weight), the oracle's point and, for sliding Frank--Wolfe steps, each
+atom's slide.
+\item \code{plot_bound()}: the branch-and-bound partition at each iteration: live
+cells coloured by their upper bound on the same palette, pruned cells
+grey, the best value found marked, and the closing window between the
+bound and the value attained.
 \item \code{plot_compare()}: KL and gap traces of several runs.
 }
+
+On a one-parameter problem the panels plot \eqn{g(\theta)} as a curve on a
+log axis, the palette running along a strip at its foot; the bound's
+intervals sit above the curve as steps.
+
+With a single panel and \code{key = FALSE}, \code{trace = FALSE} (or \code{window = FALSE}) the verbs draw one frame on the current device and leave the layout
+alone, so they compose under \code{par(mfrow = )} or \code{layout()}.
 }
 \examples{
 \dontshow{if (requireNamespace("ripr", quietly = TRUE)) withAutoprint(\{ # examplesIf}
-family <- ripr::multinomial_family(n_trials = 10L, k = 3L)
-part <- function(j) {
-  v <- diag(3)
-  v[1L, ] <- replace(numeric(3), c(1L, j), 0.5)
-  ripr::simplex_region(vertices = v)
-}
-null <- ripr::null_model(family, part(2) | part(3))
+fam <- ripr::poisson_family(exposure = 5, chart = "log_rate")
+null <- ripr::null_model(
+  fam,
+  ripr::polytope_region(vertices = rbind(-0.5, 0.5))
+)
+Q <- fam(ripr::finite_dist(atoms = rbind(-1.2, 1.1), weights = c(0.5, 0.5)))
 state <- ripr::ripr_init(
-  family(c(0.4, 0.34, 0.26)), null,
+  Q,
+  null,
+  engine = ripr::truncated_engine(),
   control = ripr::ripr_control(snapshot = "all")
 ) |>
-  ripr::fw_step(times = 5L, record_gap = TRUE)
-op <- par(mfrow = c(1, 2))
-plot_problem(state)
-plot_fit(state)
-par(op)
-plot_compare(state)
+  ripr::sfw_step(times = 2L, record_gap = TRUE)
+plot_fit(state, steps = c(0, 1))
 \dontshow{\}) # examplesIf}
 }

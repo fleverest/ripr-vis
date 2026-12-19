@@ -1,72 +1,37 @@
-# A minimal Shiny app exercising every riprvis view and, in particular, the
-# re-render path: switching the number of fit iterations re-renders the fit,
-# which must tear down its play loop rather than leave it accelerating.
+# A minimal Shiny app: the fit and the bound of the plurality problem, with
+# the number of sliding Frank-Wolfe steps as an input. Re-rendering replaces
+# the widget, which must stop its play loop.
 # Run with: shiny::runApp(system.file("examples", package = "riprvis"))
 
 library(shiny)
 library(ripr)
 library(riprvis)
 
-family <- multinomial_family(n_trials = 20L, k = 3L)
+fam <- multinomial_family(n_trials = 20L, k = 3L)
 part <- function(j) {
-  vertices <- diag(3)
-  vertices[1L, ] <- replace(numeric(3), c(1L, j), 0.5)
-  simplex_region(vertices = vertices)
+  v <- diag(nrow = 3L)
+  v[1L, ] <- replace(numeric(3), c(1L, j), 0.5)
+  simplex_region(vertices = v)
 }
-plurality <- null_model(family, part(2) | part(3))
-Q <- family(c(0.40, 0.34, 0.26))
-labels <- c("θ₁ ≤ θ₂", "θ₁ ≤ θ₃")
-
-# A Li--Barron step costs several Frank--Wolfe steps, which is the point of
-# the comparison and also why the slider tops out where it does.
-fit_state <- function(iters, add = fw_step) {
-  set.seed(1L)
-  state <- ripr_init(
-    Q, plurality,
-    record_gap = TRUE,
-    control = ripr_control(snapshot = "all")
-  )
-  for (i in seq_len(iters)) {
-    state <- state |>
-      add(record_gap = TRUE) |>
-      em_step(record_gap = TRUE)
-  }
-  state
-}
+plurality <- null_model(fam, list(part(2L), part(3L)))
+Q <- fam(c(0.45, 0.33, 0.22))
 
 ui <- fluidPage(
   titlePanel("riprvis"),
-  sliderInput("iters", "fit iterations", min = 2L, max = 15L, value = 8L),
-  riprvisOutput("fit", height = "540px"),
-  riprvisOutput("compare", height = "520px"),
-  riprvisOutput("certify", height = "580px"),
-  riprvisOutput("problem", height = "440px")
+  sliderInput("steps", "sfw steps", min = 1L, max = 6L, value = 3L, step = 1L),
+  riprvisOutput("fit", height = "520px"),
+  riprvisOutput("bound", height = "520px")
 )
 
 server <- function(input, output, session) {
-  state <- reactive(fit_state(input$iters))
-
-  output$problem <- renderRiprvis(
-    vis_problem(plurality, alternative = Q, part_labels = labels)
-  )
-
-  output$fit <- renderRiprvis(vis_fit(state(), part_labels = labels))
-
-  output$compare <- renderRiprvis({
-    vis_compare(list(
-      "Frank–Wolfe + EM" = state(),
-      "Li–Barron + EM" = fit_state(input$iters, add = lb_step)
-    ))
+  state <- reactive({
+    ripr_init(Q, plurality, control = ripr_control(snapshot = "all")) |>
+      sfw_step(times = input$steps, record_gap = TRUE)
   })
-
-  output$certify <- renderRiprvis({
-    finished <- ripr_finish(
-      state(),
-      correct_weights = TRUE, record_gap = TRUE
-    )
-    x <- likelihood(Q, label = "Q") / likelihood(finished@P_star, label = "P*")
-    nodes <- certify_trace(x, plurality, tol = 1e-9)
-    vis_certify(nodes, alternative = Q, part_labels = labels)
+  output$fit <- renderRiprvis(vis_fit(state(), n = 41L))
+  output$bound <- renderRiprvis({
+    x <- likelihood(Q) / likelihood(fam(state()@mixing))
+    vis_bound(bound_sup_trace(x, plurality, tol = 1e-5), n = 41L)
   })
 }
 

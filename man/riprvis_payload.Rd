@@ -2,26 +2,32 @@
 % Please edit documentation in R/vis.R
 \name{riprvis_payload}
 \alias{riprvis_payload}
-\title{The payload behind a riprvis widget}
+\title{The payload behind a riprvis view}
 \usage{
-riprvis_payload(x)
+riprvis_payload(x, ...)
 }
 \arguments{
-\item{x}{A widget from a \verb{vis_*()} verb, or a payload.}
+\item{x}{A \verb{vis_*()} widget or a payload; or a ripr state or fit (a fit
+payload), the result of \code{ripr::bound_sup_trace()} (a bound payload) or a
+\code{ripr::null_model()} (a problem payload).}
+
+\item{...}{Arguments of the matching \verb{vis_*()} verb, such as \code{steps}, \code{n},
+\code{limit}, \code{xlim} or \code{frame}.}
 }
 \value{
 A \code{riprvis_payload}.
 }
 \description{
-The plain list a \verb{vis_*()} widget draws. Save it with \code{\link[=saveRDS]{saveRDS()}} and pass
-it back to the same \verb{vis_*()} or \verb{plot_*()} verb to draw it again, with or
-without ripr installed.
+The plain list a view draws: geometry, frame, parts, atoms and the field,
+all computed. Save it with \code{\link[=saveRDS]{saveRDS()}} and pass it to the \verb{vis_*()} or
+\verb{plot_*()} verb of its kind to draw it again, with or without ripr
+installed.
 }
 \examples{
 \dontshow{if (requireNamespace("ripr", quietly = TRUE)) withAutoprint(\{ # examplesIf}
-family <- ripr::multinomial_family(n_trials = 10L, k = 3L)
-null <- ripr::null_model(family, ripr::simplex_region(vertices = diag(3)))
-p <- riprvis_payload(vis_problem(null))
-vis_problem(p)
+fam <- ripr::gamma_family(shape = 2)
+null <- ripr::null_model(fam, ripr::polytope_region(vertices = rbind(1, 2)))
+p <- riprvis_payload(null, alternative = fam(3))
+plot_problem(p)
 \dontshow{\}) # examplesIf}
 }

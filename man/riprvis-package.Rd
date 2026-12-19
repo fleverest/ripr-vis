@@ -6,7 +6,7 @@
 \alias{riprvis-package}
 \title{riprvis: Interactive Visualisations for Reverse Information Projections}
 \description{
-Interactive 'htmlwidgets' and static base-graphics visualisations of reverse information projection (RIPr) fits and their branch-and-bound certification, as computed by the 'ripr' package, for three-category multinomial families on the simplex and two-dimensional Gaussian families on the plane. Each view (the problem, the fit, the certification, and a comparison of runs) has a widget verb and a static plot verb, both drawing from a plain-list payload, so saved results draw without 'ripr' installed.
+Interactive 'htmlwidgets' and static base-graphics visualisations of reverse information projection (RIPr) fits and the branch-and-bound bounds on their null expectations, as computed by the 'ripr' package. One- and two-parameter problems are drawn on the line and the plane, whatever the family, and the three-category multinomial on the ternary simplex. Each view (the problem, the fit, the bound, and a comparison of runs) has a widget verb and a static plot verb, both drawing from a plain-list payload, so saved results draw without 'ripr' installed.
 }
 \seealso{
 Useful links:

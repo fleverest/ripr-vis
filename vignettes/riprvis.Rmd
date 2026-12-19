@@ -1,8 +1,8 @@
 ---
-title: "Visualising a RIPr fit and its certification"
+title: "Visualising a RIPr fit and its bound"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Visualising a RIPr fit and its certification}
+  %\VignetteIndexEntry{Visualising a RIPr fit and its bound}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -12,272 +12,122 @@ has_ripr <- requireNamespace("ripr", quietly = TRUE)
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>",
-  eval = has_ripr
+  eval = has_ripr,
+  fig.width = 8,
+  fig.height = 4.2,
+  dpi = 110
 )
 ```
 
-riprvis draws the three stages of building a certified e-variable with
-[ripr](https://github.com/fleverest/ripr): the problem (a composite null and
-a fixed alternative), the fit (the reverse information projection of the
-alternative onto the null), and the certification (a branch-and-bound upper
-bound on the worst-case null expectation). Each stage has two verbs: a
-`vis_*()` htmlwidget for exploring, which works in the RStudio viewer, R
-Markdown and Quarto documents, and Shiny; and a `plot_*()` static plot for
-print.
+riprvis draws the two stages of building an e-variable with
+[ripr](https://github.com/fleverest/ripr): the fit (the reverse information
+projection of an alternative onto a composite null) and the bound (a
+branch-and-bound upper bound on the largest null expectation). Each has a
+`vis_*()` htmlwidget for exploring and a `plot_*()` static plot of chosen
+steps for print. This vignette needs `ripr`; without it the code is shown but
+not run.
 
-This vignette needs `ripr` installed
-(`remotes::install_github("fleverest/ripr")`); without it the code below is
-shown but not run.
+Throughout, the colour is $g(\theta) = E_\theta[Q / P]$: the expectation,
+under the null member $\theta$, of the likelihood ratio of the alternative $Q$
+to the current mixture $P$. Red is above 1, blue below, and the key's neutral
+midpoint is 1. $Q / P$ is an e-variable once nothing over the null is red.
 
-## The problem
+## A one-parameter problem
 
-The running example is the *plurality* null for a three-category multinomial
-with 20 trials: candidate 1 does not win outright, a union of two overlapping
-simplices. The alternative `Q` puts candidate 1 narrowly ahead.
+A Poisson count in the `log_rate` chart, the null an interval of log-rates and
+the alternative a mixture with an atom either side of it.
 
-```{r problem}
+```{r line}
 library(ripr)
 library(riprvis)
 
-family <- multinomial_family(n_trials = 20L, k = 3L)
-plurality <- null_model(
-  family,
-  lapply(2:3, function(j) {
-    vertices <- diag(3)
-    vertices[1L, ] <- replace(numeric(3), c(1L, j), 0.5)
-    simplex_region(vertices = vertices)
-  })
-)
-q <- c(0.40, 0.34, 0.26)
-labels <- c("θ₁ ≤ θ₂", "θ₁ ≤ θ₃")
+fam <- poisson_family(exposure = 5, chart = "log_rate")
+null <- null_model(fam, polytope_region(vertices = rbind(-0.5, 0.5)))
+Q <- fam(finite_dist(atoms = rbind(-1.2, 1.1), weights = c(0.5, 0.5)))
 
-vis_problem(plurality, alternative = family(q), part_labels = labels)
-```
-
-## Fitting the projection
-
-Alternating Frank–Wolfe and EM steps, with snapshots of every iterate and the
-duality gap swept at every step so the widget can show where the gap is
-attained -- the starting mixture is a frame too, with its gap swept at
-init.
-
-```{r fit}
-set.seed(1L)
 state <- ripr_init(
-  family(q), plurality,
-  record_gap = TRUE,
+  Q,
+  null,
+  engine = truncated_engine(),
   control = ripr_control(snapshot = "all")
-)
-for (i in seq_len(15L)) {
-  state <- state |>
-    fw_step(record_gap = TRUE) |>
-    em_step(record_gap = TRUE)
-}
-
-vis_fit(state, part_labels = labels)
+) |>
+  sfw_step(times = 2L, record_gap = TRUE)
 ```
 
-Drag the step slider (or press play) to watch the field
-\(G_i(\theta) = E_\theta[Q/P_i]\) drain below one as atoms are added and
-reweighted, while the right-hand panels trace the KL divergence, the gap, and
-the guaranteed growth rate.
+A payload holds everything a view draws. Building it is the expensive part
+(one `expectation_at()` per grid point per step), so build it once.
 
-## Certifying the fit
-
-The fitted mixture makes no validity claim on its own; `certify_trace()`
-records the branch-and-bound search that bounds the worst-case null
-expectation of `Q/P*` and thereby turns the fit into an e-variable.
-
-```{r certify}
-finished <- ripr_finish(
-  state,
-  correct_weights = TRUE, record_gap = TRUE
-)
-x <- likelihood(family(q), label = "Q") /
-  likelihood(finished@P_star, label = "P*")
-nodes <- certify_trace(x, plurality, tol = 1e-9)
-
-vis_certify(nodes, alternative = family(q), part_labels = labels)
+```{r line-fit}
+fit <- riprvis_payload(state)
+plot_fit(fit, steps = c(0, 1, 2))
 ```
 
-Each cell of the null is searched independently — the tabs choose a search,
-the slider an iteration. The partition shades every live cell by its
-certified upper bound, the panel beside it shows the enclosure
-\([\mathrm{incumbent}, \mathrm{bound}]\) closing, and the scatter underneath
-is the search tree, depth against birth iteration.
+The same payload drives the widget.
 
-## Comparing fitting algorithms
+```{r line-widget}
+vis_fit(fit, height = 460)
+```
 
-`ripr` offers more than one way to add an atom. Frank–Wolfe takes the
-maximiser of the field; Li–Barron scores each candidate by the KL of the
-mixture *after* its weights are re-chosen, so each step achieves more and
-costs several times as much. Which is ahead depends on whether steps or
-seconds are being counted, and `vis_compare()` shows both: it overlays the
-KL, gap and growth traces of several runs, with tabs switching the axis
-between the step count and the clock. The clock is the trace's own
-`elapsed` column -- the seconds each row cost -- accumulated.
+The bound, on the same frame: each live interval's upper bound sits as a step
+above the curve, and the window between the bound and the best value found
+closes underneath.
 
-```{r compare}
-set.seed(1L)
-state_lb <- ripr_init(family(q), plurality, record_gap = TRUE)
-for (i in seq_len(6L)) {
-  state_lb <- state_lb |>
-    lb_step(record_gap = TRUE) |>
-    em_step(record_gap = TRUE)
-}
+```{r line-bound}
+nodes <- bound_sup_trace(likelihood(Q) / likelihood(fam(state@mixing)), null)
+plot_bound(nodes)
+```
 
-vis_compare(list(
-  "Frank–Wolfe + EM" = state,
-  "Li–Barron + EM" = state_lb
+## Sliding atoms on the plane
+
+A Gaussian mean in a triangle, with a three-atom alternative around it.
+`sfw_step()` adds an atom where $g$ is largest and then slides every atom and
+weight together. The dotted rings are where atoms started, arrows where they
+went, and a cross marks the atom just added.
+
+```{r plane, fig.height = 4.6}
+fam <- gaussian_location_family(d = 2L)
+null <- null_model(
+  fam,
+  polytope_region(vertices = rbind(c(-1, -1), c(1.5, -0.5), c(0, 1.5)))
+)
+Q <- fam(finite_dist(
+  atoms = rbind(c(2.5, 1.5), c(-2, 1), c(0.5, -2.5)),
+  weights = c(0.4, 0.3, 0.3)
 ))
-```
-
-Only the trace is read, so the same comparison works for planar fits, for
-`ripr_finish()` results, and for saved traces with no `ripr` installed.
-
-## A Gaussian family with polyhedral nulls
-
-The same verbs draw two-dimensional families whose
-parameter is a point of the plane. Here the family is a bivariate Gaussian
-with identity covariance, the alternative sits at the origin, and the null is
-four pointy polyhedra -- each with four vertices and a single recession ray
-pointing along an axis away from the origin, apex at distance one. The
-viewport sizes itself to the parts' vertices (plus a margin), so the rays
-simply run off the edge and the geometry near the alternative fills the view.
-
-```{r gaussian}
-gauss <- gaussian_family(d = 2L)
-dart <- function(axis, sgn) {
-  e <- c(0, 0)
-  e[axis] <- sgn
-  perp <- c(0, 0)
-  perp[3L - axis] <- 1
-  polyhedron_region(
-    vertices = rbind(e, 1.75 * e + 0.6 * perp, 1.75 * e - 0.6 * perp,
-                     2.5 * e),
-    rays = rbind(e)
-  )
-}
-darts <- null_model(
-  gauss,
-  list(dart(1, 1), dart(1, -1), dart(2, 1), dart(2, -1))
-)
-darts_labels <- c("+x", "-x", "+y", "-y")
-
-vis_problem(darts, alternative = gauss(c(0, 0)), part_labels = darts_labels)
-```
-
-The sample space is continuous, so the fit runs on a quadrature engine, and
-the field ships as one grid of values per step -- evaluated in R with the
-same importance-weighted quadrature the fit itself used, so the gap markers
-agree with the drawn field by construction. Starting the fit from each
-part's far tail vertex (rather than the default projection of the
-alternative) leaves the optimiser visible work to do.
-
-```{r gaussian-fit}
-set.seed(2L)
-state2d <- ripr_init(
-  gauss(c(0, 0)), darts,
-  engine = gh_engine(24L),
-  atoms = list(
-    rbind(c(2.5, 0)), rbind(c(-2.5, 0)), rbind(c(0, 2.5)), rbind(c(0, -2.5))
-  ),
+state <- ripr_init(
+  Q,
+  null,
+  engine = gh_engine(12L),
   control = ripr_control(snapshot = "all")
-)
-for (i in seq_len(10L)) {
-  state2d <- state2d |>
-    fw_step(record_gap = TRUE) |>
-    em_step(record_gap = TRUE)
-}
+) |>
+  sfw_step(times = 2L, record_gap = TRUE)
 
-vis_fit(state2d, part_labels = darts_labels)
+fit <- riprvis_payload(state, n = 25L)
+plot_fit(fit)
 ```
 
-## Certifying a Gaussian null
-
-A Gaussian family certifies through `ripr`'s difference-of-convex bound: on a
-cell, \(\log E_\theta[X]\) is at most a chord through its vertex values plus
-a term set by the cell's size alone. That needs the vertex values in closed
-form, which `ripr` has for a likelihood ratio whose denominator is a single
-Gaussian. A fit over a convex null usually has several atoms, so here the
-denominator is a one-component stand-in for it: a Gaussian mixing measure
-with the fitted atoms' mean and spread. The certificate prices what the
-stand-in costs.
-
-```{r gaussian-certify}
-sigma <- matrix(c(1, 0.3, 0.3, 1.5), 2)
-gauss_c <- gaussian_family(d = 2L, sigma = sigma)
-pentagon <- polytope_region(vertices = rbind(
-  c(-2.2, -1.8), c(1.2, -2), c(1.6, -0.4), c(0.2, 0.9), c(-1.8, 0.8)
-))
-null_c <- null_model(gauss_c, pentagon)
-Q_c <- gauss_c(finite_dist(
-  rbind(c(1.0, 1.4), c(2.0, 0.6), c(-0.6, 1.9)),
-  c(0.45, 0.35, 0.2)
-))
-set.seed(4)
-fit_c <- ripr(Q_c, null_c, engine = gh_engine(16L), tol = 1e-9)
-W <- atoms(fit_c@W0)
-w <- weights(fit_c@W0)
-centre <- colSums(W * w)
-spread <- crossprod(sweep(W, 2L, centre) * sqrt(w))
-P_c <- gauss_c(gaussian_dist(centre, spread + diag(1e-6, 2)))
-
-x_c <- likelihood(Q_c, label = "Q") / likelihood(P_c, label = "P*")
-nodes_c <- certify_trace(x_c, null_c, tol = 1e-10)
-attr(nodes_c, "certificate")
-
-vis_certify(nodes_c, part_labels = "pentagon")
+```{r plane-widget}
+vis_fit(fit)
 ```
 
-The pentagon is triangulated into three cells, each searched on its own tab.
-The field under the partition is \(\log_{10} E_\theta[X]\), with its
-\(G = 1\) contour in black; the ring marks the incumbent. Cells pile up where
-the contour meets the null and are pruned elsewhere. The panel under the
-enclosure plots each node's slack, its bound over its best vertex on the log
-scale, against its squared diameter in the Mahalanobis metric. The bound
-guarantees the slack lies under the dashed line whatever \(X\) is, so the
-search's progress is a march down and to the left.
+## Framing
 
-## Figures for print
+The frame covers the null's vertices and every atom. `xlim` and `ylim`
+override it, and `frame = ` reuses another view's, so a fit and its bound can
+sit side by side. An unbounded part is clipped to the frame and left open
+where it continues.
 
-Each `vis_*()` verb has a `plot_*()` twin that draws one frame with base
-graphics, so the usual devices and layouts apply. `plot_fit()` and
-`plot_certify()` take the step or iteration to draw, defaulting to the last.
-
-```{r static, fig.width = 7, fig.height = 7, out.width = "100%"}
-op <- par(mfrow = c(2, 2), mar = c(1, 1, 2, 1))
-plot_problem(state)
-title("The problem")
-plot_fit(state, step = 1)
-title("The fit, at the start")
-plot_fit(state)
-title("The fit, at the end")
-plot_certify(nodes, iteration = 3)
-title("Certification, iteration 3")
-par(op)
+```{r frame, fig.width = 4, fig.height = 3.6}
+half <- null_model(fam, halfspace_region(normal = c(1, 1), offset = 0))
+plot_problem(half, alternative = fam(c(1, 0.5)), xlim = c(-2, 2), ylim = c(-2, 2))
 ```
 
-```{r static-compare, fig.width = 7, fig.height = 5, out.width = "100%"}
-plot_compare(list(
-  "Frank–Wolfe + EM" = state,
-  "Li–Barron + EM" = state_lb
-))
+## Saving a payload
+
+```{r save}
+path <- tempfile(fileext = ".rds")
+saveRDS(fit, path)
+plot_fit(readRDS(path), steps = 2, key = FALSE, trace = FALSE)
 ```
 
-Wrap them in `pdf()` or `svg()` for a paper.
-
-## Saving and redrawing
-
-Every widget and plot draws from a plain-list payload. `riprvis_payload()`
-extracts it, and any `vis_*()` or `plot_*()` verb of the same kind redraws
-it, with or without `ripr` installed:
-
-```{r payload, eval = FALSE}
-saveRDS(riprvis_payload(vis_fit(state)), "fit.rds")
-
-# Later, anywhere riprvis is installed:
-p <- readRDS("fit.rds")
-vis_fit(p)
-plot_fit(p, step = 5)
-```
+A saved payload draws with any verb of its kind, with or without ripr.

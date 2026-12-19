@@ -1,17 +1,17 @@
 Package: riprvis
 Title: Interactive Visualisations for Reverse Information Projections
-Version: 0.3.0
+Version: 0.4.0
 Authors@R:
     person("Floyd", "Everest", , "me@floydeverest.com", role = c("aut", "cre"))
 Description: Interactive 'htmlwidgets' and static base-graphics
-    visualisations of reverse information projection (RIPr) fits and their
-    branch-and-bound certification, as computed by the 'ripr' package, for
-    three-category multinomial families on the simplex and two-dimensional
-    Gaussian families on the plane, including the difference-of-convex
-    certification of Gaussian nulls. Each view (the problem, the fit, the
-    certification, and a comparison of runs) has a widget verb and a static
-    plot verb, both drawing from a plain-list payload, so saved results draw
-    without 'ripr' installed.
+    visualisations of reverse information projection (RIPr) fits and the
+    branch-and-bound bounds on their null expectations, as computed by the
+    'ripr' package. One- and two-parameter problems are drawn on the line and
+    the plane, whatever the family, and the three-category multinomial on the
+    ternary simplex. Each view (the problem, the fit, the bound, and a
+    comparison of runs) has a widget verb and a static plot verb, both
+    drawing from a plain-list payload, so saved results draw without 'ripr'
+    installed.
 License: GPL (>= 3)
 URL: https://github.com/fleverest/ripr-vis
 BugReports: https://github.com/fleverest/ripr-vis/issues
@@ -22,8 +22,7 @@ Imports:
     grDevices,
     htmlwidgets,
     jsonlite,
-    stats,
-    utils
+    stats
 Suggests:
     htmltools,
     knitr,
@@ -31,7 +30,8 @@ Suggests:
     ripr,
     S7,
     shiny,
-    testthat (>= 3.0.0)
+    testthat (>= 3.0.0),
+    withr
 Remotes:
     fleverest/ripr
 VignetteBuilder: knitr
@@ -39,4 +39,4 @@ Encoding: UTF-8
 Language: en-GB
 Roxygen: list(markdown = TRUE)
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2

@@ -19,7 +19,7 @@
 #'   cell coloured by its upper bound on the same palette, live cells edged
 #'   in ink and pruned ones in grey, the best value found marked, and the
 #'   closing window between the bound and the value attained. An unbounded
-#'   piece of an unbounded null, under the blend bound, is outlined in dots
+#'   piece of an unbounded null, under the tail bound, is outlined in dots
 #'   and runs off the frame.
 #' * `plot_compare()`: KL and gap traces of several runs.
 #'
@@ -502,7 +502,7 @@ bound_panel <- function(p, t, fill = "upper") {
   } else {
     # Every cell keeps the colour of its upper bound; the edge tells a pruned
     # cell from a live one.
-    # An unbounded piece, under the blend bound, is outlined in dots, live
+    # An unbounded piece, under the tail bound, is outlined in dots, live
     # or pruned.
     tail <- which(as.logical(N$tail %||% FALSE))
     polys(

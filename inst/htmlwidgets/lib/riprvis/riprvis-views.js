@@ -580,7 +580,7 @@
         var poly = function (k) { return path(pts(verts[k]).map(function (v) { return P.xy(v); })) + "Z"; };
         // Every cell keeps the colour of its upper bound; the edge tells a
         // pruned cell from a live one. Over the field, pruned cells are washed.
-        // An unbounded piece, under the blend bound, is outlined in dots,
+        // An unbounded piece, under the tail bound, is outlined in dots,
         // live or pruned.
         var tails = arr(N.tail);
         var cell = function (k, stroke, width) {
